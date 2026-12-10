@@ -41,7 +41,7 @@ Glist Studio expects Glist where its install scripts put it: `C:\dev\glist` on W
 
 ## Usage data
 
-The first time it starts, Glist Studio asks whether it may send anonymous usage data, and sends nothing unless the answer is yes. Settings, under General, changes the answer at any time. It goes to [PostHog](https://posthog.com)'s EU cloud, from installed copies only: never from the browser build or from a copy run from source.
+The first time it starts, Glist Studio asks whether it may send anonymous usage data, and sends nothing unless the answer is yes. Settings, under General, changes the answer at any time. It goes to [PostHog](https://posthog.com)'s US cloud, from installed copies only: never from the browser build or from a copy run from source.
 
 What it sends, as events with short words and numbers only (`src/metrics.ts` drops any other value, such as a path or a message):
 
