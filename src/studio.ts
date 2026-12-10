@@ -1260,9 +1260,8 @@ const startDebugging = async (): Promise<GlistDebugStart> => {
   const installedGdb = installedDebugger(studioHome());
   const adapter = await findDebugAdapter(env, installedGdb);
   if (!adapter) {
-    return process.platform === 'win32'
-      ? { success: false, message: msg('debuggerMissingWindows'), missingDebugger: true }
-      : { success: false, message: msg('debuggerMissing') };
+    if (process.platform === 'win32') return { success: false, message: msg('debuggerMissingWindows'), missingDebugger: true };
+    return { success: false, message: msg(process.platform === 'darwin' ? 'debuggerMissingMac' : 'debuggerMissing') };
   }
   // The GDB Settings installed can be installed again when it fails.
   const ours = adapter.command === installedGdb;

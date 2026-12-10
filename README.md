@@ -43,7 +43,7 @@ Glist Studio expects Glist where its install scripts put it: `C:\dev\glist` on W
 
 - **clangd** for code intelligence, from `PATH`, and on Windows from Glist's `clang64\bin` first. It reads the compile flags a build writes, so it finds the engine headers once the project has been built. Without clangd the editor only highlights syntax.
 - **A debugger** that speaks the Debug Adapter Protocol:
-  - macOS: `lldb-dap` from Xcode or its command line tools.
+  - macOS: `lldb-dap` from Xcode or its command line tools, from version 16, which needs macOS 14.5. The Glist installer updates the command line tools when theirs has none.
   - Linux: `lldb-dap` from LLVM (also named `lldb-vscode`), or GDB 14 or newer.
   - Windows: Glist's tools have none, so Settings, under Debugger, installs GDB from MSYS2, the source of Glist's compilers, with every file checked against a checksum pinned in `src/debugger-packages.json`. It is the only debugger used on Windows: others found there, such as the gipDebug plugin's, cannot find their own files. If it does not start, the studio offers to install it again.
 - **Git**, only once it is turned on: Xcode's command line tools on macOS, the `git` package on Linux, and [Git for Windows](https://git-scm.com/).

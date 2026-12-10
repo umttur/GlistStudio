@@ -1028,6 +1028,7 @@
     "launched": "başlatıldı",
     "debugCancelled": "Hata ayıklama iptal edildi",
     "debuggerMissing": "Hata ayıklayıcı bulunamadı. LLVM (lldb-dap için) veya GDB 14 veya daha yeni bir sürümünü kurun ve PATH üzerinde olduğundan emin olun.",
+    "debuggerMissingMac": "Hata ayıklayıcı bulunamadı. lldb-dap, Xcode ve Komut Satırı Araçları ile 16 sürümünden itibaren gelir; bu sürüm macOS 14.5 veya daha yenisini gerektirir. Bunları Sistem Ayarları'nda, Yazılım Güncelleme altından güncelleyin.",
     "debuggerFailed": "Hata ayıklayıcı başlatılamadı",
     "debuggerMissingWindows": "Henüz kurulu bir hata ayıklayıcı yok. Glist araçları Windows'ta dahili bir hata ayıklayıcı sunmaz; GDB'yi Ayarlar'dan Hata Ayıklayıcı bölümü altından kurabilirsiniz.",
     "debuggerInstalled": "GDB başarıyla kuruldu.",

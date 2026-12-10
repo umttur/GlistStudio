@@ -1028,6 +1028,7 @@
     "launched": "lancé",
     "debugCancelled": "Débogage annulé",
     "debuggerMissing": "Aucun débogueur n'a été trouvé. Installez LLVM (pour lldb-dap) ou GDB 14 ou plus récent, et vérifiez qu'il est dans le PATH.",
+    "debuggerMissingMac": "Aucun débogueur n'a été trouvé. lldb-dap est fourni avec Xcode et ses Command Line Tools à partir de la version 16, qui demande macOS 14.5 ou plus récent. Mettez-les à jour dans Réglages Système, section Mise à jour de logiciels.",
     "debuggerFailed": "Le débogueur n'a pas pu démarrer",
     "debuggerMissingWindows": "Aucun débogueur n'est encore installé. Les outils de Glist n'en fournissent pas sous Windows; installez GDB dans Paramètres, section Débogueur.",
     "debuggerInstalled": "GDB est installé.",

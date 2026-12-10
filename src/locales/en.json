@@ -1028,6 +1028,7 @@
     "launched": "launched",
     "debugCancelled": "Debugging cancelled",
     "debuggerMissing": "No debugger was found. Install LLVM (for lldb-dap) or GDB 14 or newer, and make sure it is on PATH.",
+    "debuggerMissingMac": "No debugger was found. lldb-dap comes with Xcode and its Command Line Tools from version 16, which needs macOS 14.5 or newer. Update them in System Settings, under Software Update.",
     "debuggerFailed": "The debugger could not be started",
     "debuggerMissingWindows": "No debugger is installed yet. Glist's tools have none on Windows; install GDB in Settings, under Debugger.",
     "debuggerInstalled": "GDB is installed.",
