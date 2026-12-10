@@ -471,9 +471,9 @@ const xcodeTools = (): string[] => {
 };
 
 // This computer's own folders the studio's programs need, rather than whatever
-// PATH the studio was started with: on macOS, Homebrew's, the system's and
-// Xcode's; on Linux, the system's; on Windows, Windows' own, since Glist's
-// tools come from zbin.
+// PATH the studio was started with: on macOS, Homebrew's, MacPorts' (Intel
+// Macs), the system's and Xcode's; on Linux, the system's; on Windows, Windows'
+// own, since Glist's tools come from zbin.
 export const systemFolders = (): string[] => {
   let folders: string[];
   if (process.platform === 'win32') {
@@ -481,7 +481,7 @@ export const systemFolders = (): string[] => {
     const system = path.join(windows, 'System32');
     folders = [system, windows, path.join(system, 'Wbem'), path.join(system, 'WindowsPowerShell', 'v1.0'), path.join(system, 'OpenSSH')];
   } else if (process.platform === 'darwin') {
-    folders = ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin', '/System/Cryptexes/App/usr/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin', ...xcodeTools()];
+    folders = ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/opt/local/bin', '/opt/local/sbin', '/usr/local/bin', '/System/Cryptexes/App/usr/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin', ...xcodeTools()];
   } else {
     folders = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin', '/snap/bin'];
   }

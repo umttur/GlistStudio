@@ -63,7 +63,7 @@ const agentsDirectory = (home: string): string => path.join(home, 'agents');
 // from the desktop does not always have on its PATH.
 const userBinDirectories = (): string[] => (windows
   ? [path.join(process.env.APPDATA ?? '', 'npm')]
-  : [path.join(homedir(), '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin']);
+  : [path.join(homedir(), '.local', 'bin'), '/opt/homebrew/bin', '/opt/local/bin', '/usr/local/bin']);
 
 const findOnPath = (command: string, searchPath: string): string | null => {
   const extensions = windows ? (process.env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';').filter(Boolean) : [''];
