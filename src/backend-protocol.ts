@@ -1,4 +1,5 @@
 import type { LogLevel } from './log';
+import type { MetricProperties } from './metrics';
 import type { RepositoryHead } from './repository-head';
 import type { BackendCall, BackendReply } from './studio-rpc';
 
@@ -32,6 +33,8 @@ export type FromBackend =
   | { kind: 'event'; channel: string; payload: unknown }
   // A line for the log, which only the main process writes (log-file.ts).
   | { kind: 'log'; level: LogLevel; text: string }
+  // A usage data event (metrics.ts), which only the main process keeps and sends.
+  | { kind: 'metric'; event: string; properties: MetricProperties }
   | { kind: 'host'; id: number; op: 'trash' | 'showItemInFolder' | 'openPath'; path: string }
   | { kind: 'database'; op: 'start' | 'stop'; id: number }
   | { kind: 'crash'; error: GlistAppError };

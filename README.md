@@ -39,6 +39,20 @@ After that, Glist Studio updates itself from the published releases: it download
 
 Glist Studio expects Glist where its install scripts put it: `C:\dev\glist` on Windows, with the toolchain in `zbin`, and `~/dev/glist` on macOS and Linux. When it is not there, the studio offers to run the current installer from [GlistEngine/InstallScripts](https://github.com/GlistEngine/InstallScripts). The studio keeps its settings in `GlistStudio` in that folder. Agents installed from Settings go there too, with their own Node.js, and change nothing else on the computer.
 
+## Usage data
+
+The first time it starts, Glist Studio asks whether it may send anonymous usage data, and sends nothing unless the answer is yes. Settings, under General, changes the answer at any time. It goes to [PostHog](https://posthog.com)'s EU cloud, from installed copies only: never from the browser build or from a copy run from source.
+
+What it sends, as events with short words and numbers only (`src/metrics.ts` drops any other value, such as a path or a message):
+
+- With every event: the Glist Studio version and whether it is a preview, the system (macOS, Windows or Linux), its version and architecture, the Electron version, the number of processor cores and the memory in whole gigabytes
+- On starting: how long the first window took to show, how many windows opened, whether hardware acceleration is on, and the version used before, after an update
+- For each window: how long it took to be ready, the interface language, the theme (a built-in one by name, an imported one only as custom), the scale, and whether Git, formatting on save, automatic updates and previews are on, and which code style is used
+- Which of the studio's calls between its window and its background work were made and how often, by name only, such as `buildProject` or `searchText`, every half hour; and a call that took over two seconds when it should not, with how long
+- The kind of an error nothing caught, such as `TypeError`, never its message, and the exit code of background work that stopped by itself
+
+It never sends code, file or project names, paths, what was typed, Git names or emails, or anything from the computer's environment. Events carry a random id, kept in `metrics.json` in Glist Studio's folder, which says only that they come from the same install; it is not tied to the person, and answering no deletes it. PostHog is asked not to look up a location from the address the events come from.
+
 ## Other tools it uses
 
 - **clangd** for code intelligence, from `PATH`, and on Windows from Glist's `clang64\bin` first. It reads the compile flags a build writes, so it finds the engine headers once the project has been built. Without clangd the editor only highlights syntax.
@@ -74,6 +88,8 @@ npx tsc --noEmit
 - `GLIST_STUDIO_TOKEN`: a fixed access token instead of a new one per run
 
 `GLIST_STUDIO_HOME`, in either build, puts the studio's own folder (its settings, debugger and agents) elsewhere, which keeps trials away from your own.
+
+`GLIST_STUDIO_METRICS_HOST`, in the app, sends usage data (once the answer is yes) to that server instead of PostHog, also when run from source, to see what it sends: PostHog's `/batch/` requests, with the key `test`.
 
 `npm run make` builds the installers for the machine you are on, unsigned. `.github/workflows/release.yml` builds every installer on GitHub: releases are numbered by year: a tag such as `v26.2` (or `v26.2.0`) drafts release 26.2 to check and publish, the year's second; a new year starts again at `.1`. Every push to `main` publishes a prerelease of the release to come, numbered by `main`'s commits since the last one, such as `26.2.0-dev.17`, which the studio shows as **26.2 Preview 17**, for those who take previews, and removes the one before it, keeping its tag (`scripts/next-version.mjs` works the number out). The macOS app is signed and notarized there when the repository has the signing secrets the workflow names.
 

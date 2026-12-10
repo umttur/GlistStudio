@@ -5,6 +5,7 @@ import type { DatabaseChannel } from './database-client';
 import { initializeStudio, msg } from './studio';
 import { answer, backendHandlers, stopBackend } from './studio-rpc';
 import { errorText, log, setLogSink } from './log';
+import { setMetricsSink } from './metrics';
 
 // One window's backend, in a utility process of its own that the main process
 // starts with the window (index.ts): its project, builds, runs, terminals,
@@ -17,6 +18,8 @@ const post = (message: FromBackend): void => port.postMessage(message);
 
 // What the backend logs goes to the main process, which writes the file.
 setLogSink((level, text) => post({ kind: 'log', level, text }));
+// And its usage data, which the main process sends once the choice is yes.
+setMetricsSink((event, properties) => post({ kind: 'metric', event, properties }));
 
 // An error nothing caught stops the backend, and the main process starts a new
 // one; it hears of the error first, for the window and the log. A promise

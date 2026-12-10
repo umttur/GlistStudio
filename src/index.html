@@ -275,6 +275,18 @@
         </form>
       </dialog>
 
+      <dialog id="metrics-dialog" class="studio-dialog metrics-dialog">
+        <form method="dialog">
+          <h2 data-i18n="metricsTitle">Help improve Glist Studio?</h2>
+          <p class="metrics-text" data-i18n="metricsText">Glist Studio can send anonymous usage data: its version and the system it runs on, how long starting and building take, which of its parts are used, and which published plugins projects use. Never your code, your files, the names of your projects, paths, or anything you type.</p>
+          <p class="metrics-text" data-i18n="metricsLater">You can change this at any time in Settings, under General.</p>
+          <div class="dialog-actions">
+            <button type="submit" value="no" data-i18n="metricsDecline">Don't Send</button>
+            <button type="submit" class="primary" value="share" data-i18n="metricsAccept">Send Usage Data</button>
+          </div>
+        </form>
+      </dialog>
+
       <dialog id="open-project-dialog" class="studio-dialog project-picker">
         <h2 data-i18n="openProject">Open Project</h2>
         <input id="project-filter" type="search" autocomplete="off" placeholder="Search projects" data-i18n-placeholder="searchProjects" />
@@ -360,6 +372,11 @@
                   <label class="checkbox-row"><input id="hardware-acceleration" type="checkbox" /><span data-i18n="hardwareAcceleration">Use hardware acceleration</span></label>
                   <p class="dialog-hint" data-i18n="hardwareAccelerationHint">Turn it off if the window flickers, stays blank or draws wrongly, as it can with some graphics drivers and virtual machines. It changes when Glist Studio starts again.</p>
                   <p id="hardware-acceleration-restart" class="dialog-hint" data-i18n="hardwareAccelerationRestart" hidden>Restart Glist Studio for this to take effect.</p>
+                </fieldset>
+                <fieldset id="metrics-settings" class="settings-section" hidden>
+                  <legend data-i18n="metricsSettings">Usage Data</legend>
+                  <label class="checkbox-row"><input id="metrics-share" type="checkbox" /><span data-i18n="metricsShare">Send anonymous usage data</span></label>
+                  <p class="dialog-hint" data-i18n="metricsShareHint">The version and system Glist Studio runs on, how long starting and building take, which of its parts are used, and which published plugins projects use: never code, files, names or paths. Glist Studio's README lists all of it.</p>
                 </fieldset>
               </section>
               <section class="settings-page" data-page="editor" hidden>

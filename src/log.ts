@@ -42,6 +42,8 @@ const seconds = (milliseconds: number): string => `${(milliseconds / 1000).toFix
 // A method's name only, as the window sends it: never what it was given.
 const methodName = (method: string): string => String(method).replace(/[^\w.-]/g, '').slice(0, 60) || '?';
 
+export const isLongByDesign = (method: string): boolean => longByDesign.has(methodName(method));
+
 interface Waiting { method: string; started: number; told: boolean; who: string }
 const waiting = new Set<Waiting>();
 let watching: ReturnType<typeof setInterval> | null = null;
