@@ -14,9 +14,9 @@ import { cleanMetric, type MetricProperties, type MetricValue } from './metrics'
 // the id. Events not sent when the app quits wait in metrics-queue.json for
 // the next start.
 
-// PostHog's US cloud, where Glist Studio's project is. A project key only
-// adds events, so it is no secret. Empty, nothing is sent and no one is asked.
-export const posthog = { host: 'https://us.i.posthog.com', key: '' };
+// PostHog's US cloud, where Glist Studio's project is. Its project key comes
+// with the build (index.ts).
+export const posthogHost = 'https://us.i.posthog.com';
 
 // Null where nothing can be sent; share is null until they answer, and ask
 // true for the first window to hear that in a run, so one window asks.

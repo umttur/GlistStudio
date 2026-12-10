@@ -19,13 +19,16 @@ import {
 } from './updater';
 import { githubCommitPage } from './repository-head';
 import { errorKind, setMetricsSink, track, type MetricProperties } from './metrics';
-import { createMetricsSender, posthog } from './metrics-sender';
+import { createMetricsSender, posthogHost } from './metrics-sender';
 import { endProcessTree } from './process-tree';
 
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
 // The commit the app was built from (webpack.main.config.ts), empty when unknown.
 declare const GLIST_STUDIO_COMMIT: string;
+// PostHog's project key, from POSTHOG_KEY as the app was built (webpack.main.config.ts).
+// It only adds events, so it is no secret; without it nothing is sent and no one is asked.
+declare const GLIST_STUDIO_POSTHOG_KEY: string;
 
 
 if (require('electron-squirrel-startup')) app.quit();
@@ -133,8 +136,8 @@ const metricsHost = process.env.GLIST_STUDIO_METRICS_HOST;
 const metrics = createMetricsSender({
   folder: studioHome(),
   version: app.getVersion(),
-  host: metricsHost || posthog.host,
-  key: metricsHost ? 'test' : app.isPackaged ? posthog.key : '',
+  host: metricsHost || posthogHost,
+  key: metricsHost ? 'test' : app.isPackaged && typeof GLIST_STUDIO_POSTHOG_KEY === 'string' ? GLIST_STUDIO_POSTHOG_KEY : '',
   common: {
     version: app.getVersion(),
     channel: /-dev\.\d+$/.test(app.getVersion()) ? 'preview' : 'release',
