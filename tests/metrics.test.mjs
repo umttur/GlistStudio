@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { cleanMetric, errorKind } from '../src/metrics.ts';
+import { cleanMetric, errorKind, isGlistEngine, isPublishedPlugin } from '../src/metrics.ts';
 import { createMetricsSender } from '../src/metrics-sender.ts';
+import { githubRemotes } from '../src/repository-head.ts';
 
 // Usage data: only short words and numbers leave, nothing before a yes and
 // nothing after a no, in PostHog's batch form with no person profile, kept
@@ -44,12 +45,38 @@ try {
     assert.deepEqual(cleanMetric('studio_started', null), { event: 'studio_started', properties: {} });
   }
 
+  // Plugins are named only when published; the engine is GlistEngine's own or a fork that keeps it as a remote.
+  {
+    assert.equal(isPublishedPlugin('gipImGui', ['GlistPlugins/gipImGui']), true);
+    assert.equal(isPublishedPlugin('gipImGui', ['ada/gipImGui', 'glistplugins/gipimgui']), true, 'a fork with upstream');
+    assert.equal(isPublishedPlugin('gipSecret', ['ada/gipSecret']), false);
+    assert.equal(isPublishedPlugin('gipSecret', ['GlistPlugins/gipImGui']), false, 'another plugin\'s remote');
+    assert.equal(isPublishedPlugin('OpenWhiz', ['aitial/OpenWhiz']), true);
+    assert.equal(isPublishedPlugin('gipOther', ['aitial/OpenWhiz']), false);
+    assert.equal(isPublishedPlugin('gipImGui', []), false, 'not a checkout');
+    assert.equal(isGlistEngine(['ada/GlistEngine', 'GlistEngine/GlistEngine']), true);
+    assert.equal(isGlistEngine(['ada/GlistEngine']), false);
+  }
+
   // An error's kind, never its message.
   {
     assert.equal(errorKind(new TypeError('cannot read /Users/ada/x')), 'TypeError');
     assert.equal(errorKind({ message: 'x', stack: 'RangeError: too far\n    at f (/a.js:1:1)' }), 'RangeError');
     assert.equal(errorKind('a string'), 'unknown');
     assert.equal(errorKind({ name: 'has spaces in it' }), 'unknown');
+  }
+
+  // The remotes of a checkout, as GitHub repositories, from its config.
+  {
+    const plugin = path.join(root, 'checkout');
+    mkdirSync(path.join(plugin, '.git'), { recursive: true });
+    writeFileSync(path.join(plugin, '.git', 'config'), [
+      '[core]', '\tbare = false',
+      '[remote "origin"]', '\turl = git@github.com:ada/gipImGui.git', '\tfetch = +refs/heads/*:refs/remotes/origin/*',
+      '[remote "upstream"]', '\turl = https://github.com/GlistPlugins/gipImGui', '[remote "mine"]', '\turl = /srv/git/gipImGui.git', '',
+    ].join('\n'));
+    assert.deepEqual(await githubRemotes(plugin), ['ada/gipImGui', 'GlistPlugins/gipImGui']);
+    assert.deepEqual(await githubRemotes(path.join(root, 'nothing')), []);
   }
 
   // Without a key nothing is asked, kept or sent.

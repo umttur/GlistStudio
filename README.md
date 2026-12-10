@@ -48,6 +48,10 @@ What it sends, as events with short words and numbers only (`src/metrics.ts` dro
 - With every event: the Glist Studio version and whether it is a preview, the system (macOS, Windows or Linux), its version and architecture, the Electron version, the number of processor cores and the memory in whole gigabytes
 - On starting: how long the first window took to show, how many windows opened, whether hardware acceleration is on, and the version used before, after an update
 - For each window: how long it took to be ready, the interface language, the theme (a built-in one by name, an imported one only as custom), the scale, and whether Git, formatting on save, automatic updates and previews are on, and which code style is used
+- On opening or creating a project: whether its engine is GlistEngine's own and, if so, its commit and branch (main, master, develop or dev, any other only as other); the plugins it uses that GlistPlugins publishes, or that the Plugins view lists, by name, recognized by their Git remote; how many others it uses and how many are missing; the template a new project came from
+- For each build: what it was for (build, clean build, run or debug), Debug or Release, how it ended, how long configuring and building took, whether it configured from nothing, how many jobs ran, and whether a target was chosen
+- When a program the studio ran ends: how long it ran and whether it exited, failed, crashed or was stopped
+- Whether a debugger started, which kind, and whether clangd started
 - Which of the studio's calls between its window and its background work were made and how often, by name only, such as `buildProject` or `searchText`, every half hour; and a call that took over two seconds when it should not, with how long
 - The kind of an error nothing caught, such as `TypeError`, never its message, and the exit code of background work that stopped by itself
 

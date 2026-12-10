@@ -45,6 +45,21 @@ export const cleanMetric = (event: unknown, properties: unknown): { event: strin
   return { event, properties: clean };
 };
 
+// The plugins that may be named: those published by GlistPlugins, or listed
+// with them (plugins.ts), recognised by a remote of their checkout. Any other
+// is only counted, as its name could be someone's own.
+const publishedElsewhere = ['aitial/openwhiz'];
+export const isPublishedPlugin = (name: string, repositories: string[]): boolean => {
+  const own = name.toLowerCase();
+  return repositories.map((repository) => repository.toLowerCase()).some((repository) => repository === `glistplugins/${own}`
+    || (publishedElsewhere.includes(repository) && repository.endsWith(`/${own}`)));
+};
+
+// The engine's checkout: GlistEngine's own, or a fork of it that keeps
+// GlistEngine as a remote (as the studio sets upstream).
+export const isGlistEngine = (repositories: string[]): boolean =>
+  repositories.some((repository) => repository.toLowerCase() === 'glistengine/glistengine');
+
 // What kind of error it was, such as TypeError, never its message: from an
 // Error, or from the stack of one said over IPC (GlistAppError).
 export const errorKind = (error: unknown): string => {
