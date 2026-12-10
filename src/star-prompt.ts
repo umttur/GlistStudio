@@ -1,3 +1,5 @@
+import { noDialogOpen } from './confirm-dialog';
+
 // Once Glist Engine is installed and a project is open, a word asking for a star
 // on GlistEngine/GlistEngine at GitHub. Star opens the page and it never asks
 // again; Not Now, or Escape, asks once more a week later, and then never again.
@@ -21,16 +23,6 @@ const due = (): boolean => {
   const value = read();
   return value === '' || (/^\d+$/.test(value) && Date.now() >= Number(value));
 };
-
-// Waits until no other dialog is open, such as the installer's.
-const noDialogOpen = (): Promise<void> => new Promise((resolve) => {
-  const check = (): void => {
-    const open = document.querySelector('dialog[open]');
-    if (open) open.addEventListener('close', () => window.setTimeout(check, 0), { once: true });
-    else resolve();
-  };
-  check();
-});
 
 export const setUpStarPrompt = (
   controls: StarPromptControls,

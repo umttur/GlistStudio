@@ -55,3 +55,14 @@ const ask = <T extends string>(message: string, choices: Array<Choice<T>>): Prom
   dialog.showModal();
   (chosen[choices.findIndex((choice) => choice.primary)] ?? cancel).focus();
 });
+
+// Waits until no other dialog is open, such as the installer's, for one that
+// asks by itself (star-prompt.ts, metrics-choice.ts).
+export const noDialogOpen = (): Promise<void> => new Promise((resolve) => {
+  const check = (): void => {
+    const open = document.querySelector('dialog[open]');
+    if (open) open.addEventListener('close', () => window.setTimeout(check, 0), { once: true });
+    else resolve();
+  };
+  check();
+});

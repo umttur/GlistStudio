@@ -180,6 +180,13 @@ interface GlistStartupSettings {
   hardwareAcceleration: boolean;
 }
 
+// Whether anonymous usage data is sent (metrics-sender.ts): null until answered.
+// Ask is true for the first window to hear it unanswered in a run, which asks.
+interface GlistMetricsChoice {
+  share: boolean | null;
+  ask: boolean;
+}
+
 // An image file, its bytes in base64, for its tab.
 interface GlistImageFile {
   data: string;
@@ -913,6 +920,11 @@ interface Window {
     // Hardware acceleration and the like, saved and as this run started; null in the browser build.
     startupSettings(): Promise<{ saved: GlistStartupSettings; running: GlistStartupSettings } | null>;
     setStartupSettings(settings: GlistStartupSettings): Promise<GlistStartupSettings>;
+    // Usage data: null where none can be sent, as in the browser build and a build without PostHog's key.
+    metricsChoice(): Promise<GlistMetricsChoice | null>;
+    setMetricsChoice(share: boolean): Promise<GlistMetricsChoice | null>;
+    // An event from the window, kept only once the choice is yes (metrics.ts says what may go).
+    trackMetric(event: string, properties: Record<string, string | number | boolean | string[]>): Promise<void>;
     updateState(): Promise<GlistUpdateState>;
     // Previews: prereleases too.
     checkForUpdates(previews?: boolean): Promise<GlistUpdateState>;

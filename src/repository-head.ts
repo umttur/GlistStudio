@@ -39,9 +39,25 @@ const resolveRef = async (folders: string[], ref: string): Promise<string | null
   return isHash(hash) ? hash : null;
 };
 
-const originUrl = (config: string): string | null => {
-  const section = config.split(/^\s*\[/m).find((part) => /^remote\s+"origin"\s*\]/.test(part));
-  return section?.match(/^\s*url\s*=\s*(.+)$/m)?.[1]?.trim() ?? null;
+// Each remote's address, by its name, from the checkout's config.
+const remoteUrls = (config: string): Map<string, string> => new Map(config.split(/^\s*\[/m).flatMap((part): Array<[string, string]> => {
+  const name = /^remote\s+"([^"]+)"\s*\]/.exec(part)?.[1];
+  const url = part.match(/^\s*url\s*=\s*(.+)$/m)?.[1]?.trim();
+  return name && url ? [[name, url]] : [];
+}));
+
+// The folder with the checkout's config, which a worktree shares with the main checkout.
+const commonFolder = async (gitDir: string): Promise<string> => {
+  const common = (await readText(path.join(gitDir, 'commondir')))?.trim();
+  return common ? path.resolve(gitDir, common) : gitDir;
+};
+
+// The GitHub repositories a checkout's remotes are, as owner/name; none for a folder that is no checkout.
+export const githubRemotes = async (folder: string): Promise<string[]> => {
+  const gitDir = await gitFolder(folder);
+  if (!gitDir) return [];
+  const urls = remoteUrls(await readText(path.join(await commonFolder(gitDir), 'config')) ?? '');
+  return [...urls.values()].map(githubRepository).filter((repository): repository is string => Boolean(repository));
 };
 
 // A commit's page, for a remote on GitHub in any of the forms git accepts.
@@ -55,11 +71,10 @@ export const readRepositoryHead = async (folder: string): Promise<RepositoryHead
   const head = gitDir && (await readText(path.join(gitDir, 'HEAD')))?.trim();
   if (!gitDir || !head) return null;
   // A worktree keeps its HEAD apart and shares the rest with the main checkout.
-  const common = (await readText(path.join(gitDir, 'commondir')))?.trim();
-  const commonDir = common ? path.resolve(gitDir, common) : gitDir;
+  const commonDir = await commonFolder(gitDir);
   const ref = head.match(/^ref:\s*(\S+)$/)?.[1];
   const commit = ref ? await resolveRef([gitDir, commonDir], ref) : isHash(head) ? head : null;
-  const url = originUrl(await readText(path.join(commonDir, 'config')) ?? '');
+  const url = remoteUrls(await readText(path.join(commonDir, 'config')) ?? '').get('origin');
   const commitPage = url && commit ? githubCommitPage(url, commit) : undefined;
   return {
     branch: ref?.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null,
