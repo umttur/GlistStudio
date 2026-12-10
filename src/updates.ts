@@ -1,6 +1,6 @@
 import { notify } from './notifications';
 import { t } from './localization';
-import { versionName } from './versions';
+import { isPreview, versionName } from './versions';
 
 // Settings > Updates, Help > Check for Updates, and the messages about a new
 // version. The Electron app checks, downloads and installs (updater.ts); this
@@ -12,6 +12,7 @@ const shown = (version: string): string => versionName(version, t('versionPrevie
 
 const storageKey = 'glist-studio-auto-update';
 const previewsKey = 'glist-studio-update-previews';
+const startedKey = 'glist-studio-update-started';
 const checkEvery = 6 * 60 * 60 * 1000;
 
 let supported = false;
@@ -26,6 +27,16 @@ const automatic = (): boolean => {
 // Prereleases too, built from every change before a release; off unless chosen.
 const previews = (): boolean => {
   try { return window.localStorage.getItem(previewsKey) === 'on'; } catch { return false; }
+};
+
+// A preview started for the first time turns previews on: with them off, it
+// would get no update until the release after it. Turned off again, they stay
+// off until another preview.
+const followPreview = (version: string): void => {
+  try {
+    if (isPreview(version) && window.localStorage.getItem(startedKey) !== version) window.localStorage.setItem(previewsKey, 'on');
+    window.localStorage.setItem(startedKey, version);
+  } catch { /* Storage may be unavailable. */ }
 };
 
 // After going back: which version is held, and Update Again to let go.
@@ -153,6 +164,7 @@ export const setUpUpdates = async (): Promise<void> => {
   const version = document.querySelector<HTMLElement>('#update-version');
   if (section) section.hidden = !supported;
   if (!supported) return;
+  followPreview(current.current ?? '');
   if (version) version.textContent = `Glist Studio ${shown(current.current ?? '')}`;
   showHold(current);
   setUpRollback();

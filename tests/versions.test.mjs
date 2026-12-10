@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { nextVersion, releaseOf } from '../scripts/next-version.mjs';
-import { versionName } from '../src/versions.ts';
+import { isPreview, versionName } from '../src/versions.ts';
 
 // What a build of main is numbered: the release to come by year, and main's commits since the last.
 assert.equal(nextVersion('v0.0.9', 123, 2026), '26.1.0-dev.123', 'from the 0.0.x before, the year\'s first');
@@ -28,5 +28,12 @@ assert.equal(versionName('0.0.10-dev.40', preview), '0.0.10 Preview 40');
 assert.equal(versionName('26.2.0-dev.17', '{version} Önizleme {number}'), '26.2 Önizleme 17');
 assert.equal(versionName('44.5.1-beta.2', preview), '44.5.1-beta.2', 'anything else as it is');
 assert.equal(versionName('', preview), '');
+
+// Which versions are previews.
+assert.equal(isPreview('26.2.0-dev.17'), true);
+assert.equal(isPreview('v26.2.1-dev.0'), true);
+assert.equal(isPreview('26.2.0'), false);
+assert.equal(isPreview('44.5.1-beta.2'), false);
+assert.equal(isPreview(''), false);
 
 console.log('Version tests passed.');
