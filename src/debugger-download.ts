@@ -45,8 +45,11 @@ const fileHash = async (file: string): Promise<string> => {
   }
 };
 
-// One package, from the first mirror that has it as pinned.
-const download = async (sources: string[], entry: { file: string; sha256: string }, target: string): Promise<void> => {
+// One file, from the first source that has it as pinned; the Tracy viewer
+// (tracy.ts) comes the same way. Progress says the bytes received so far.
+export const downloadPinned = async (
+  sources: string[], entry: { file: string; sha256: string }, target: string, progress?: (received: number) => void,
+): Promise<void> => {
   if (await fileHash(target) === entry.sha256) return;
   const failures: string[] = [];
   for (const source of sources) {
@@ -55,8 +58,11 @@ const download = async (sources: string[], entry: { file: string; sha256: string
       if (!response.ok || !response.body) throw new Error(`answered ${response.status}`);
       const hash = createHash('sha256');
       const output = createWriteStream(target);
+      let received = 0;
       for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
         hash.update(chunk);
+        received += chunk.length;
+        progress?.(received);
         if (!output.write(chunk)) await new Promise<void>((resolve) => output.once('drain', () => resolve()));
       }
       await new Promise<void>((resolve, reject) => output.end((error?: Error | null) => (error ? reject(error) : resolve())));
@@ -115,7 +121,7 @@ export const installDebugger = async (
   for (const entry of release.packages) {
     report(`${entry.file}\n`);
     const archive = path.join(downloads, entry.file);
-    await download(sources, entry, archive);
+    await downloadPinned(sources, entry, archive);
     await unpack(archive, staging);
     received += entry.size;
     report(`  ${Math.round((received / total) * 100)}%\n`);
