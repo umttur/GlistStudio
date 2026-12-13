@@ -20,7 +20,7 @@ Glist Studio is a lightweight desktop IDE for Glist Engine projects, built with 
 - A debugger with breakpoints, stepping, variables and the call stack. While paused, pointing at a variable shows its value, with structs and pointers to open as a tree, and a crash stops on the line where it happened, naming the signal or exception
 - A terminal in the project folder, or in any folder from the explorer's Show in menu, with the same tools on `PATH` as builds
 - Git, off until turned on, laid out as in JetBrains IDEs: a Commit view, diffs in the editor, the log and its graph, branches, remotes, stashes, blame and conflict resolution, also for the engine's and plugins' own repositories, with pushed commits and protected branches kept from being rewritten
-- Coding agents (Claude Code, Codex, Gemini CLI, Antigravity) in an Agent tab, off until turned on
+- Coding agents (Claude Code, Codex, Gemini CLI, Antigravity) in an Agent tab, off until turned on, with Glist Engine's own tools (below)
 - A Plugins view listing GlistPlugins' plugins, and AITIAL's OpenWhiz: one click installs one into `glistplugins`, another adds it to the project, and clicking it shows its README. Updates from where it came from are offered as they come, keeping any work of your own on a stash or a branch. gipDebug is left out, since the studio installs its own debugger
 - An Engine view: the engine the project uses, its branch and commit, and GlistEngine's new commits, brought in the way plugins' are. An engine or plugin cloned from your own fork gets the original as `upstream`, to update from
 - Automatic CMake source-list updates when files are created, renamed, or removed
@@ -43,6 +43,18 @@ Each release carries a universal `.dmg` for macOS, a setup `.exe` for Windows on
 After that, Glist Studio updates itself from the published releases: it downloads a new version in the background, checks it against GitHub's checksum, and installs it when it restarts. Settings, under Updates, turns this off, or takes previews too: builds of every change, before a release. A preview takes previews from its first start, so one downloaded by hand keeps updating to newer previews. Where it cannot replace itself, such as an app in a folder this user cannot write to, it links to the release instead.
 
 Glist Studio expects Glist where its install scripts put it: `C:\dev\glist` on Windows, with the toolchain in `zbin`, and `~/dev/glist` on macOS and Linux. When it is not there, the studio offers to run the current installer from [GlistEngine/InstallScripts](https://github.com/GlistEngine/InstallScripts). The studio keeps its settings in `GlistStudio` in that folder. Agents installed from Settings go there too, with their own Node.js, and change nothing else on the computer.
+
+## Glist Engine's tools for agents
+
+`mcp/glist-mcp.js` is an MCP server that gives coding agents what they need to write Glist code without guessing: a guide to how a Glist app is laid out and written, the engine's classes and functions searched and read from its own headers with their documentation, its sample apps, the plugins installed and used, the open project, and a build that answers with each error's file and line. It needs Node.js 18 or later and nothing else.
+
+Claude Code, Codex and Gemini CLI started from the Agent tab get it by themselves, without anything of their own settings changed: Claude Code through `--mcp-config`, Codex through `-c` settings on its command line, and Gemini CLI through its settings in Glist Studio's folder, only when Glist Studio installed it. Settings, under Agents, turns this off.
+
+Glist Studio keeps a copy at `mcp/glist-mcp.js` in its folder (`~/dev/glist/GlistStudio`, or `C:\dev\glist\GlistStudio`), for any other MCP client. Started from a project's folder, it finds the engine and the plugins beside it; `GLIST_PROJECT`, `GLIST_ENGINE`, `GLIST_PLUGINS`, `GLIST_CMAKE` and `GLIST_GENERATOR` say otherwise. With Claude Code, for example:
+
+```sh
+claude mcp add glist -- node ~/dev/glist/GlistStudio/mcp/glist-mcp.js
+```
 
 ## Usage data
 

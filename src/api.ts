@@ -63,6 +63,7 @@ export const invokeChannels: Record<InvokeMethod, string> = {
   profileProject: 'project:profile',
   runInBrowser: 'project:run-in-browser',
   installEmscripten: 'web:install-emscripten',
+  setAgentTools: 'agents:set-tools',
   listTargets: 'project:list-targets',
   setTarget: 'project:set-target',
   stopProject: 'project:stop',

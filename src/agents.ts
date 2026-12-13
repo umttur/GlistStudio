@@ -119,8 +119,9 @@ const glistGemini = (glist: string): { entry: string; node?: string } | null => 
   return null;
 };
 
-// A Node.js to run npm-installed agents with: Glist Studio's own, else the system's.
-const nodeFor = (places: AgentPlaces): string | null =>
+// A Node.js to run npm-installed agents with, and Glist Engine's tools for them
+// (agent-tools.ts): Glist Studio's own, else the system's.
+export const nodeFor = (places: AgentPlaces): string | null =>
   (existsSync(runtimeNode(places.home)) ? runtimeNode(places.home) : findOnPath('node', places.searchPath));
 
 const locate = async (agent: AgentDefinition, places: AgentPlaces): Promise<{ source: AgentSource; launch: AgentLaunch } | null> => {
