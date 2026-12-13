@@ -938,6 +938,24 @@ html[data-kind="light"] .settings-tab.active { background: var(--ui-raised); }
 .image-picture { max-width: 100%; max-height: 100%; object-fit: contain; background: repeating-conic-gradient(#8884 0 25%, transparent 0 50%) 0 0 / 16px 16px; cursor: zoom-in; }
 .image-stage.actual { align-items: flex-start; justify-content: flex-start; }
 .image-stage.actual .image-picture { max-width: none; max-height: none; margin: auto; cursor: zoom-out; }
+/* An image as a sprite sheet (image-page.ts): the sheet with its frames marked, and the frames played beside it. */
+.image-mode { position: absolute; z-index: 2; top: 10px; right: 12px; height: 26px; padding: 0 10px; border: 1px solid var(--ui-border-strong); border-radius: 4px; color: var(--ui-fg); background: var(--ui-chrome); font: inherit; font-size: 12px; cursor: pointer; }
+.image-mode:hover { background: var(--ui-hover-strong); }
+.image-mode.active { border-color: var(--ui-accent); color: var(--ui-fg-strong); }
+.image-mode[hidden] { display: none; }
+.sprite-view { position: absolute; inset: 0 0 28px; display: grid; grid-template-columns: 1fr 260px; min-height: 0; }
+.sprite-view[hidden] { display: none; }
+.sprite-sheet { display: flex; min-width: 0; min-height: 0; align-items: center; justify-content: center; overflow: hidden; padding: 12px; }
+.sprite-canvas { background: repeating-conic-gradient(#8884 0 25%, transparent 0 50%) 0 0 / 16px 16px; image-rendering: pixelated; }
+.sprite-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; padding: 44px 14px 14px; border-left: 1px solid var(--ui-border); background: var(--ui-chrome); }
+.sprite-preview { align-self: center; max-width: 180px; max-height: 180px; background: repeating-conic-gradient(#8884 0 25%, transparent 0 50%) 0 0 / 16px 16px; image-rendering: pixelated; }
+.sprite-summary { margin: 0; color: var(--ui-fg-muted); font-size: 12px; text-align: center; }
+.sprite-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sprite-field { display: flex; min-width: 0; flex-direction: column; gap: 3px; color: var(--ui-fg-muted); font-size: 11.5px; }
+.sprite-input { box-sizing: border-box; width: 100%; min-width: 0; height: 26px; padding: 0 8px; border: 1px solid var(--ui-border-strong); border-radius: 4px; outline: none; color: var(--ui-fg-strong); background: var(--ui-bg); font: var(--font-code-size) var(--font-code); }
+.sprite-input:focus { border-color: var(--ui-accent); }
+.sprite-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sprite-actions .database-button { flex: 1 1 auto; justify-content: center; }
 /* A SQLite database's tab (database-page.ts): its tables beside it, then the
    chosen table's rows or what it is made of, SQL, or a new table's form. */
 .database-view { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(170px, 220px) 1fr; color: var(--ui-fg); user-select: none; }

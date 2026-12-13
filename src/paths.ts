@@ -8,6 +8,8 @@ import { getHostPlatform } from './host';
 const windowsPath = /^([a-zA-Z]:[\\/]|\\\\)/;
 
 export const baseName = (hostPath: string): string => hostPath.split(/[\\/]/).pop() ?? hostPath;
+// The folder a file or folder is in, with either separator.
+export const parentPath = (hostPath: string): string => hostPath.replace(/[\\/][^\\/]*$/, '');
 
 export const joinPath = (directory: string, name: string): string =>
   `${directory}${windowsPath.test(directory) ? '\\' : '/'}${name}`;
