@@ -52,7 +52,7 @@ const config: ForgeConfig = {
     icon: './assets/glistengine',
     // A plain name for the Linux binary, which the AppImage launcher runs.
     executableName: 'gliststudio',
-    extraResource: ['./assets/glistengine.ico', './assets/glistengine.png', './glistapp-template', './THIRD_PARTY_NOTICES.md'],
+    extraResource: ['./assets/glistengine.ico', './assets/glistengine.png', './glistapp-template', './mcp', './THIRD_PARTY_NOTICES.md'],
     // Signing here, after the two halves of a universal build are merged, keeps
     // the fuses plugin from signing only the arm64 half, which the merge
     // rejects. The hardened runtime, which notarization requires, refuses
