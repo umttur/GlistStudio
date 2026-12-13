@@ -34,7 +34,7 @@ export const callTimes = { slow: 2000, waiting: 10000, check: 5000 };
 // what goes over the network. How long they took is said, never as a warning,
 // and one still going is not told of.
 const longByDesign = new Set([
-  'buildProject', 'runProject', 'profileProject', 'installProfiler', 'startDebugging', 'installDebugger', 'installAgent', 'installPlugin', 'updatePlugin', 'updateEngine',
+  'buildProject', 'runProject', 'profileProject', 'installProfiler', 'runInBrowser', 'installEmscripten', 'startDebugging', 'installDebugger', 'installAgent', 'installPlugin', 'updatePlugin', 'updateEngine',
   'engineCheckout', 'checkPluginUpdates', 'listPlugins', 'gitRun', 'gitClone', 'searchText',
 ]);
 

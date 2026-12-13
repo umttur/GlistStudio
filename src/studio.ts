@@ -37,6 +37,10 @@ import { queryPattern } from './text-search';
 import { toolLanguage } from './tool-language';
 import { keysInCode } from './translations';
 import { engineTracyVersion, installedTracy, installTracy, openTracy, tracyViewerFor } from './tracy';
+import {
+  appName, emscriptenVersion, emsdkEnvironment, emsdkRepository, findEmsdk, webConfigureArgs, webOutputs, webProjectInclude, webProjectIncludeName,
+} from './web-build';
+import { createWebServer } from './web-serve';
 
 // What the backend needs from whoever hosts it: the Electron main process or
 // the browser preview server.
@@ -96,6 +100,8 @@ interface Toolchain {
   generator?: string;
   // Where the project's plugins keep their DLLs, for Windows to find them.
   pluginBins?: string[];
+  // Set over the environment builds get: Emscripten's, for a web build (web-build.ts).
+  environment?: Record<string, string>;
 }
 
 interface ProcessResult {
@@ -534,6 +540,7 @@ const processEnvironment = (toolchain: Toolchain): NodeJS.ProcessEnv => {
     if (process.platform === 'win32') Object.keys(env).filter((key) => key.toUpperCase() === name.toUpperCase()).forEach((key) => delete env[key]);
     env[name] = value;
   });
+  Object.assign(env, toolchain.environment);
   return env;
 };
 
@@ -580,8 +587,9 @@ const setCustomPath = (folders: unknown): string[] => {
 
 // Release for Build and Run; Debug, with symbols and no optimization, for the debugger.
 // Profile is Release with debug information and Tracy built in (tracy.ts), apart
-// from the Release build, so profiling never rebuilds what Run uses.
-type BuildType = 'Release' | 'Debug' | 'Profile';
+// from the Release build, so profiling never rebuilds what Run uses; Web is
+// built with Emscripten, for Run in Browser (web-build.ts).
+type BuildType = 'Release' | 'Debug' | 'Profile' | 'Web';
 
 const buildDirectoryFor = (projectRoot: string, buildType: BuildType = 'Release'): string =>
   path.join(projectRoot, '_build', buildType);
@@ -675,6 +683,7 @@ const configure = async (projectRoot: string, buildType: BuildType, toolchain: T
 const configureIn = async (projectRoot: string, buildDirectory: string, buildType: BuildType, toolchain: Toolchain): Promise<number> => {
   await replaceMovedBuildDirectory(projectRoot, buildDirectory);
   await askForTargets(buildDirectory);
+  if (buildType === 'Web') return configureWeb(projectRoot, buildDirectory, toolchain);
   const args = [
     '-S', projectRoot, '-B', buildDirectory,
     `-DCMAKE_BUILD_TYPE=${buildType === 'Profile' ? 'RelWithDebInfo' : buildType}`, '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
@@ -778,7 +787,7 @@ const cleanAndBuild = async (): Promise<ProcessResult> => {
 };
 
 // What a build was for, in usage data.
-type BuildPurpose = 'build' | 'clean' | 'run' | 'debug' | 'profile';
+type BuildPurpose = 'build' | 'clean' | 'run' | 'debug' | 'profile' | 'web';
 
 const configureAndBuild = async (buildType: BuildType = 'Release', purpose: BuildPurpose = 'build'): Promise<ProcessResult> => {
   if (building) return { success: false, message: msg('buildRunning') };
@@ -787,7 +796,7 @@ const configureAndBuild = async (buildType: BuildType = 'Release', purpose: Buil
   const generation = buildGeneration;
   const stopped = (): boolean => generation !== buildGeneration;
   const projectRoot = requireProjectRoot();
-  const toolchain = resolveToolchain(projectRoot);
+  const toolchain = buildType === 'Web' ? webToolchain(projectRoot) : resolveToolchain(projectRoot);
   const buildDirectory = buildDirectoryFor(projectRoot, buildType);
   // How long each step took and how it ended, for usage data; a first build
   // configures from nothing and builds the engine too.
@@ -810,7 +819,7 @@ const configureAndBuild = async (buildType: BuildType = 'Release', purpose: Buil
     took();
     const buildCode = await runBuildCommand(
       // A bare --parallel lets make start every job at once.
-      toolchain.cmake, ['--build', buildDirectory, ...(chosenTarget ? ['--target', chosenTarget] : []), '--parallel', String(availableParallelism())],
+      toolchain.cmake, ['--build', buildDirectory, ...(chosenTarget && buildType !== 'Web' ? ['--target', chosenTarget] : []), '--parallel', String(availableParallelism())],
       projectRoot, toolchain,
     );
     timing.build = took();
@@ -1077,6 +1086,86 @@ const installProfiler = async (): Promise<ProcessResult> => {
     return { success: false, message: error instanceof Error ? error.message : String(error) };
   } finally {
     installingProfiler = false;
+  }
+};
+// Run > Run in Browser: the project built with Emscripten, the way Glist
+// Engine builds for the web through gipWebGL, and its page served to a browser
+// on this computer (web-build.ts, web-serve.ts). The SDK is the one EMSDK
+// names, the studio's own, which it installs, or one beside the engine.
+const studioEmsdk = (): string => path.join(studioHome(), 'emsdk');
+const emsdkFor = (): string | null => findEmsdk([process.env.EMSDK, studioEmsdk(), path.join(glistRoot(), 'emsdk')]);
+const webToolchain = (projectRoot: string): Toolchain => {
+  const toolchain = resolveToolchain(projectRoot);
+  const emsdk = emsdkFor();
+  if (!emsdk) return toolchain;
+  return { ...toolchain, environment: emsdkEnvironment(emsdk, processEnvironment(toolchain).PATH ?? '') };
+};
+// The app's assets beside the build, packed into the page; gipWebGL among the
+// plugins; and the page linked again, so that changed assets are packed too.
+const configureWeb = async (projectRoot: string, buildDirectory: string, toolchain: Toolchain): Promise<number> => {
+  const emsdk = emsdkFor();
+  if (!emsdk) throw new Error(msg('webNoEmscripten'));
+  await fs.mkdir(buildDirectory, { recursive: true });
+  await fs.writeFile(path.join(buildDirectory, webProjectIncludeName), webProjectInclude, 'utf8');
+  const assets = path.join(projectRoot, 'assets');
+  const packed = existsSync(assets);
+  await fs.rm(path.join(buildDirectory, 'assets'), { recursive: true, force: true });
+  if (packed) await fs.cp(assets, path.join(buildDirectory, 'assets'), { recursive: true });
+  const name = await webAppName(projectRoot);
+  await Promise.all(webOutputs(name).map((file) => fs.rm(path.join(buildDirectory, file), { force: true })));
+  return runBuildCommand(toolchain.cmake, webConfigureArgs(projectRoot, buildDirectory, emsdk, packed, toolchain.generator), projectRoot, toolchain);
+};
+const webAppName = async (projectRoot: string): Promise<string> =>
+  appName(await fs.readFile(path.join(projectRoot, 'CMakeLists.txt'), 'utf8').catch(() => '')) ?? path.basename(projectRoot);
+const webServer = createWebServer();
+const runInBrowser = async (): Promise<GlistWebRun> => {
+  const projectRoot = requireProjectRoot();
+  sendToRenderer('run:output', outputBanner(msg('outputWeb')));
+  if (!emsdkFor()) return { success: false, message: msg('webNoEmscripten'), missingEmscripten: true };
+  const workspace = findAncestorWith(projectRoot, path.join('GlistEngine', 'engine')) ?? path.resolve(projectRoot, '..', '..');
+  if (!existsSync(path.join(workspace, 'glistplugins', 'gipWebGL', 'CMakeLists.txt'))) {
+    return { success: false, message: msg('webNoPlugin'), missingPlugin: true };
+  }
+  const build = await configureAndBuild('Web', 'web');
+  if (!build.success) return { success: false, message: `${msg('runCancelled')}: ${build.message}` };
+  const buildDirectory = buildDirectoryFor(projectRoot, 'Web');
+  const page = `${await webAppName(projectRoot)}.html`;
+  if (!existsSync(path.join(buildDirectory, page))) return { success: false, message: msg('webNoPage').replace('{name}', page) };
+  const port = await webServer.serve(buildDirectory);
+  const url = `http://127.0.0.1:${port}/${encodeURIComponent(page)}`;
+  sendToRenderer('run:output', `\n> ${url}\n`);
+  return { success: true, message: msg('webServed').replace('{url}', url), url };
+};
+// Emscripten into the studio's folder, as its agents are: the SDK cloned at the
+// version web builds are made with, then installed and activated, about a
+// gigabyte, said in the Output panel as a build is.
+let installingEmscripten = false;
+const installEmscripten = async (): Promise<ProcessResult> => {
+  if (installingEmscripten || building) return { success: false, message: msg('buildRunning') };
+  installingEmscripten = true;
+  building = true;
+  const folder = studioEmsdk();
+  const toolchain = resolveToolchain(activeProjectRoot ?? projectsDirectory());
+  const emsdk = path.join(folder, process.platform === 'win32' ? 'emsdk.bat' : 'emsdk');
+  sendToRenderer('build:status', { running: true, label: msg('installingEmscripten') });
+  try {
+    if (!existsSync(emsdk)) {
+      await fs.rm(folder, { recursive: true, force: true });
+      await fs.mkdir(path.dirname(folder), { recursive: true });
+      const cloned = await runBuildCommand('git', ['clone', '--depth', '1', '--branch', emscriptenVersion, emsdkRepository, folder], path.dirname(folder), toolchain);
+      if (cloned !== 0) return { success: false, message: msg('emscriptenInstallFailed') };
+    }
+    for (const step of ['install', 'activate']) {
+      const code = await runBuildCommand(emsdk, [step, emscriptenVersion], folder, toolchain);
+      if (code !== 0) return { success: false, message: msg('emscriptenInstallFailed') };
+    }
+    return { success: true, message: msg('emscriptenInstalled').replace('{version}', emscriptenVersion) };
+  } catch (error) {
+    return { success: false, message: `${msg('emscriptenInstallFailed')}: ${error instanceof Error ? error.message : String(error)}` };
+  } finally {
+    installingEmscripten = false;
+    building = false;
+    sendToRenderer('build:status', { running: false, label: msg('ready') });
   }
 };
 
@@ -1889,6 +1978,8 @@ export const studio: Handlers = {
   profileProject,
   profilerStatus,
   installProfiler,
+  runInBrowser,
+  installEmscripten,
   listTargets,
   setTarget,
   stopProject: stopProcesses,
