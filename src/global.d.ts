@@ -232,6 +232,8 @@ interface GlistDatabaseTable {
 // Changes made and not committed yet. They wait in a transaction, which the
 // first change begins, or BEGIN typed in the console; how many were made in it.
 interface GlistDatabasePending { open: boolean; changes: number }
+// A key the project's code looks up with gLocalization::localizeWord("..."), and where.
+interface GlistLocalizationKey { key: string; file: string; line: number }
 interface GlistDatabaseSchema {
   tables: GlistDatabaseTable[];
   triggers: Array<{ name: string; table: string; sql: string }>;
@@ -819,6 +821,8 @@ interface Window {
     databaseDiff(filePath: string, base: string | null, target: string | null, from?: string): Promise<GlistDatabaseDiff>;
     // The file on disk's size and when it was written, and its -wal's: changes when what a diff read did.
     databaseStamp(filePath: string): Promise<string>;
+    // The keys the open project's code looks up with gLocalization, for a database's Translations view.
+    localizationKeys(): Promise<GlistLocalizationKey[]>;
     // The .clang-format a C or C++ file follows, or null.
     codeStyle(filePath: string, mode?: GlistCodeStyleMode): Promise<GlistCodeStyle | null>;
     // Mistakes in a shader, found by glslangValidator as Glist Engine compiles it; checked is false without it.
