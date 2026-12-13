@@ -956,6 +956,59 @@ html[data-kind="light"] .settings-tab.active { background: var(--ui-raised); }
 .sprite-input:focus { border-color: var(--ui-accent); }
 .sprite-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .sprite-actions .database-button { flex: 1 1 auto; justify-content: center; }
+/* The GUI designer (gui-designer-page.ts): the palette, the frame drawn as Glist Engine draws its GUI, and what is chosen. */
+.gui-designer { position: absolute; inset: 0; display: flex; flex-direction: column; color: var(--ui-fg); background: var(--ui-bg); }
+.gui-toolbar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--ui-border); }
+.gui-class-label { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.gui-class { width: 180px; height: 26px; padding: 0 8px; border: 1px solid var(--ui-border-strong); border-radius: 4px; outline: none; color: var(--ui-fg-strong); background: var(--ui-bg); font: var(--font-code-size) var(--font-code); }
+.gui-class:focus, .gui-input:focus { border-color: var(--ui-accent); }
+.gui-status { flex: 1; min-width: 0; overflow: hidden; color: var(--ui-fg-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.gui-status.error { color: var(--ui-warning); }
+.gui-body { display: grid; flex: 1; min-height: 0; grid-template-columns: 170px 1fr 250px; }
+.gui-palette, .gui-inspector { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: auto; padding: 12px; background: var(--ui-chrome); }
+.gui-palette { border-right: 1px solid var(--ui-border); }
+.gui-inspector { border-left: 1px solid var(--ui-border); }
+.gui-inspector-title { margin: 0 0 4px; color: var(--ui-fg-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.gui-palette-item { height: 28px; padding: 0 10px; border: 1px solid var(--ui-border-strong); border-radius: 4px; color: var(--ui-fg); background: var(--ui-hover); font: inherit; font-size: 12.5px; text-align: left; cursor: grab; }
+.gui-palette-item:hover { background: var(--ui-hover-strong); }
+.gui-palette-item.armed { border-color: var(--ui-accent); color: var(--ui-fg-strong); background: color-mix(in srgb, var(--ui-accent) 22%, var(--ui-chrome)); }
+.gui-hint { color: var(--ui-fg-muted); font-size: 11.5px; line-height: 1.4; }
+.gui-field { display: flex; flex-direction: column; gap: 3px; color: var(--ui-fg-muted); font-size: 11.5px; }
+.gui-input { box-sizing: border-box; width: 100%; min-width: 0; height: 26px; padding: 0 8px; border: 1px solid var(--ui-border-strong); border-radius: 4px; outline: none; color: var(--ui-fg-strong); background: var(--ui-bg); font: var(--font-code-size) var(--font-code); }
+textarea.gui-input { height: auto; padding: 4px 8px; resize: vertical; }
+.gui-check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.gui-stage { display: flex; min-width: 0; min-height: 0; align-items: center; justify-content: center; padding: 18px; overflow: auto; }
+/* As the engine draws a GUI: grey, its fields white, its buttons light, blue where something is on. */
+.gui-frame { width: min(100%, calc((100vh - 200px) * 16 / 9)); aspect-ratio: 16 / 9; outline: none; background: #ababab; box-shadow: 0 2px 12px #0005; color: #111; font: 12px sans-serif; }
+.gui-frame:focus-visible { box-shadow: 0 0 0 2px var(--ui-accent); }
+.gui-sizer { display: grid; width: 100%; height: 100%; min-height: 0; }
+.gui-sizer.bordered > .gui-slot { box-shadow: inset 0 0 0 1px #f2f2f2; }
+.gui-slot { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.gui-slot.empty { outline: 1px dashed #0002; outline-offset: -3px; cursor: pointer; }
+.gui-slot.ready { outline-color: var(--ui-accent); background: color-mix(in srgb, var(--ui-accent) 12%, transparent); }
+.gui-slot.drop { background: color-mix(in srgb, var(--ui-accent) 30%, transparent); }
+.gui-control { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; height: 100%; padding: 2px; box-sizing: border-box; cursor: pointer; }
+.gui-control.selected, .gui-sizer.selected { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
+.gui-mock-button { padding: 7px 22px; background: #d0d0d0; }
+.gui-mock-text { padding-top: 2px; white-space: pre-wrap; }
+.gui-mock-field { box-sizing: border-box; width: 100%; min-height: 22px; padding: 3px 6px; background: #fff; }
+.gui-numberbox { flex-direction: row; }
+.gui-mock-spin { width: 14px; height: 22px; background: linear-gradient(#1e75e6 0 45%, transparent 45% 55%, #1e75e6 55%); }
+.gui-checkbox { flex-direction: row; align-items: flex-start; gap: 8px; }
+.gui-mock-tick { width: 11px; height: 11px; border: 1px solid #555; background: #fff; }
+.gui-mock-tick.checked { background: #1e75e6; }
+.gui-mock-track { position: relative; width: 160px; height: 3px; margin: 14px 4px; background: #000; }
+.gui-mock-thumb { position: absolute; top: -8px; left: 70px; width: 9px; height: 19px; background: #d0d0d0; }
+.gui-mock-switch { width: 62px; height: 22px; border: 1px solid #ddd; background: linear-gradient(90deg, #d6d6d6 0 50%, transparent 50%); }
+.gui-mock-progress { width: 100px; height: 22px; background: #d0d0d0; }
+.gui-mock-fill { display: block; height: 100%; background: #1e75e6; }
+.gui-mock-title { padding: 2px 6px; }
+.gui-mock-list { display: flex; flex-direction: column; align-self: stretch; min-height: 70px; background: #fff; }
+.gui-mock-line { padding: 3px 6px; }
+.gui-mock-line.chosen { background: #cdcdcd; }
+.gui-mock-radio { display: flex; align-items: center; gap: 6px; }
+.gui-mock-dot { width: 11px; height: 11px; border: 1px solid #555; border-radius: 50%; background: #fff; }
+.gui-mock-dot.chosen { background: #1e75e6; }
 /* A SQLite database's tab (database-page.ts): its tables beside it, then the
    chosen table's rows or what it is made of, SQL, or a new table's form. */
 .database-view { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(170px, 220px) 1fr; color: var(--ui-fg); user-select: none; }

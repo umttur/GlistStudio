@@ -69,6 +69,7 @@ import { choiceDialog, confirmDialog } from './confirm-dialog';
 import { lineChanges, mapLine } from './line-diff';
 import { applyLanguage, getLanguage, percent, t, type TranslationKey } from './localization';
 import { renderImagePage, type ImagePage } from './image-page';
+import { renderGuiDesigner, type GuiDesignerPage } from './gui-designer-page';
 import { imageType } from './images';
 import { renderDatabasePage, type DatabasePage } from './database-page';
 import { renderDatabaseDiffPage, type DatabaseDiffPage } from './database-diff-page';
@@ -139,6 +140,17 @@ interface ImageTab {
   version: number;
 }
 
+// A GUI design (.glistui), drawn and changed in the GUI designer rather than as text.
+interface GuiTab {
+  kind: 'gui';
+  // The tab's key: the file's path.
+  path: string;
+  name: string;
+  page: GuiDesignerPage;
+  // Goes up when the design arrives, so a side showing the tab draws it again.
+  version: number;
+}
+
 // A 3D model, drawn rather than shown as text.
 interface ModelTab {
   kind: 'model';
@@ -185,12 +197,12 @@ interface DatabaseDiffTab {
 
 // Tabs drawn in a side's page rather than in its editor; those of a file
 // follow it when it is renamed and close when it is deleted.
-type FilePageTab = ImageTab | ModelTab | DatabaseTab | MediaTab;
+type FilePageTab = ImageTab | ModelTab | DatabaseTab | MediaTab | GuiTab;
 type PageTab = ReadmeTab | FilePageTab | DatabaseDiffTab;
 
 type EditorTab = OpenFile | DiffTab | PageTab;
 const isFilePageTab = (tab: EditorTab): tab is FilePageTab => tab.kind === 'image' || tab.kind === 'model' || tab.kind === 'database'
-  || tab.kind === 'media';
+  || tab.kind === 'media' || tab.kind === 'gui';
 const isPageTab = (tab: EditorTab): tab is PageTab => tab.kind === 'readme' || tab.kind === 'database-diff' || isFilePageTab(tab);
 
 // Shown regardless after a moment, should setting up stop short of the end.
@@ -904,6 +916,7 @@ const showPageTab = (view: GroupView, tab?: PageTab): void => {
     : tab.kind === 'model' ? renderModelPage(view.page, tab.page)
       : tab.kind === 'database' ? renderDatabasePage(view.page, tab.page)
         : tab.kind === 'media' ? renderMediaPage(view.page, tab.page)
+          : tab.kind === 'gui' ? renderGuiDesigner(view.page, tab.page)
           : tab.kind === 'database-diff' ? renderDatabaseDiffPage(view.page, tab.page) : renderImagePage(view.page, tab.page);
   view.pageShown = { key: tab.path, version: tab.version, render };
   view.page.scrollTop = 0;
@@ -1563,6 +1576,7 @@ const openFile = async (filePath: string, name: string, transient = false): Prom
   if (modelType(filePath)) { openModel(filePath, transient); return true; }
   if (isDatabaseFile(filePath)) { openDatabase(filePath); return true; }
   if (mediaType(filePath)) { openMedia(filePath, transient); return true; }
+  if (isGuiDesign(filePath)) { openGuiDesign(filePath); return true; }
   navigation += 1;
   const ticket = navigation;
   try {
@@ -1967,6 +1981,32 @@ const openImage = (filePath: string, transient = false): void => openPageTab<Ima
   async (tab) => { tab.page.image = await window.glistAPI.readImage(filePath); },
   transient,
 );
+
+// A GUI design in the GUI designer (gui-designer-page.ts): saved with the C++
+// header made from it, beside it, named after its class.
+const isGuiDesign = (filePath: string): boolean => /\.glistui$/i.test(filePath);
+const openGuiDesign = (filePath: string): void => {
+  const tab: GuiTab = {
+    kind: 'gui',
+    path: filePath,
+    name: baseName(filePath),
+    page: {
+      name: baseName(filePath),
+      save: async (design, className, header) => {
+        await window.glistAPI.writeFile(tab.path, design);
+        const headerFile = `${className}.h`;
+        if (header !== null) {
+          const folder = tab.path.slice(0, tab.path.length - baseName(tab.path).length - 1);
+          await window.glistAPI.writeFile(joinPath(folder, headerFile), header);
+          void loadProjectTree();
+        }
+        return headerFile;
+      },
+    },
+    version: 0,
+  };
+  openPageTab<GuiTab>(tab, async (opened) => { opened.page.text = await window.glistAPI.readFile(filePath); });
+};
 
 // A 3D model, drawn, in a tab of its own.
 const openModel = (filePath: string, transient = false): void => openPageTab<ModelTab>(
@@ -3253,6 +3293,7 @@ const restoreSession = async (session: ProjectSession): Promise<void> => {
         else if (modelType(key)) openModel(key);
         else if (isDatabaseFile(key)) openDatabase(key);
         else if (mediaType(key)) openMedia(key);
+        else if (isGuiDesign(key)) openGuiDesign(key);
         else await loadFile(key);
         // A file open on the other side already gets its tab on this one too.
         layout.add(key, index);

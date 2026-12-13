@@ -97,7 +97,7 @@ const byExtension = new Map(Object.entries<SetiIcon>({
   ply: 'model',
   zip: 'zip', '7z': 'zip', rar: 'zip', tar: 'zip', gz: 'zip', xz: 'zip', jar: 'zip',
   csv: 'csv', db: 'database', sqlite: 'database', pdf: 'pdf',
-  html: 'html', htm: 'html', css: 'css', js: 'javascript', mjs: 'javascript', ts: 'typescript',
+  html: 'html', htm: 'html', glistui: 'html', css: 'css', js: 'javascript', mjs: 'javascript', ts: 'typescript',
   py: 'python', lua: 'lua', java: 'java', gradle: 'gradle', swift: 'swift',
   // As glsl-language.ts lists them.
   glsl: 'shader', vert: 'shader', frag: 'shader', geom: 'shader', comp: 'shader', tesc: 'shader', tese: 'shader',
