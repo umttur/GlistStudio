@@ -28,7 +28,7 @@ import { fileIconElement } from './file-icons';
 import { icon, placeIcons, type IconName } from './icons';
 import { Debugger } from './debugger';
 import { setHostPlatform } from './host';
-import { baseName, isWithin, joinPath, pathUri, uriPath } from './paths';
+import { baseName, isWithin, joinPath, parentPath, pathUri, uriPath } from './paths';
 import { isLinux, isMac, primaryKey, reformatShortcut, shortcutLabel } from './shortcuts';
 import { dressSelects } from './select-menu';
 import { setUpStarPrompt } from './star-prompt';
@@ -1944,9 +1944,26 @@ const openReadme = (plugin: GlistPlugin): void => openPageTab<ReadmeTab>(
   async (tab) => { tab.page.readme = await window.glistAPI.pluginReadme(plugin.name); },
 );
 
-// An image file as a picture, in a tab of its own.
+// A sprite sheet's frames into files of their own, in a new folder beside it (image-page.ts).
+const splitImageFrames = async (filePath: string, folder: string, files: Array<{ name: string; data: string }>): Promise<string | null> => {
+  const made = await window.glistAPI.importFiles(parentPath(filePath), files.map((file) => ({ path: `${folder}/${file.name}`, data: file.data })));
+  void loadProjectTree();
+  return made[0] ?? null;
+};
+
+// An image file as a picture, in a tab of its own; one in the project can be split into a sprite sheet's frames.
 const openImage = (filePath: string, transient = false): void => openPageTab<ImageTab>(
-  { kind: 'image', path: filePath, name: baseName(filePath), page: { name: baseName(filePath) }, version: 0 },
+  {
+    kind: 'image',
+    path: filePath,
+    name: baseName(filePath),
+    page: {
+      name: baseName(filePath),
+      path: filePath,
+      ...(isEditablePath(filePath) ? { split: (folder: string, files: Array<{ name: string; data: string }>) => splitImageFrames(filePath, folder, files) } : {}),
+    },
+    version: 0,
+  },
   async (tab) => { tab.page.image = await window.glistAPI.readImage(filePath); },
   transient,
 );
