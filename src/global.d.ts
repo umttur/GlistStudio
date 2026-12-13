@@ -175,6 +175,12 @@ interface GlistPluginList {
 // A new window's first project: one to open, or one to make from a template.
 type GlistFirstProject = { kind: 'open'; root: string } | { kind: 'create'; template: GlistTemplate; name: string };
 
+// A shader's mistakes (shader-check.ts), one each, saying which ways of compiling it have them when not all do.
+interface GlistShaderCheck {
+  checked: boolean;
+  problems: Array<{ line: number; column: number; severity: 'error' | 'warning'; message: string }>;
+}
+
 // What Electron takes before it starts (Settings > General), kept in startup.json.
 interface GlistStartupSettings {
   hardwareAcceleration: boolean;
@@ -815,6 +821,8 @@ interface Window {
     databaseStamp(filePath: string): Promise<string>;
     // The .clang-format a C or C++ file follows, or null.
     codeStyle(filePath: string, mode?: GlistCodeStyleMode): Promise<GlistCodeStyle | null>;
+    // Mistakes in a shader, found by glslangValidator as Glist Engine compiles it; checked is false without it.
+    checkShader(filePath: string, text: string): Promise<GlistShaderCheck>;
     listDependencies(): Promise<GlistDependency[]>;
     // Find in Files; a new search stops the one before.
     searchText(query: GlistSearchQuery): Promise<GlistSearchResult>;
