@@ -3474,6 +3474,56 @@ const profileProject = async (): Promise<void> => {
   });
 };
 
+// Run > Run in Browser: built with Emscripten and opened in the browser
+// (web-build.ts). Emscripten or gipWebGL missing, a notice installs it and
+// runs again.
+const runInBrowser = async (): Promise<void> => {
+  if (!activeProject || isRunRunning || isBuildRunning || isStarting) return;
+  await whileStarting(async () => {
+    if (!(await saveProjectFiles())) return;
+    showPanel('output');
+    const run = outputHistory.begin('web');
+    buildLog = '';
+    const result = await window.glistAPI.runInBrowser();
+    void reloadOpenFiles();
+    appendOutput(result.message, result.success ? 'success' : 'error', run);
+    outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
+    if (result.success && result.url) {
+      const { url } = result;
+      window.open(url, '_blank');
+      notify({ text: result.message, kind: 'success', actions: [{ label: t('openInBrowser'), run: () => { window.open(url, '_blank'); } }] });
+    } else if (result.missingEmscripten) {
+      notify({ text: result.message, kind: 'error', actions: [{ label: t('installEmscripten'), run: () => { void installEmscripten(); } }] });
+    } else if (result.missingPlugin) {
+      notify({
+        text: result.message, kind: 'error',
+        actions: [{
+          label: t('installGipWebGL'),
+          run: () => {
+            void window.glistAPI.installPlugin('gipWebGL').then((installed) => {
+              notify({ text: installed.message, kind: installed.success ? 'success' : 'error' });
+              if (installed.success) void runInBrowser();
+            });
+          },
+        }],
+      });
+    } else {
+      noticeBuildFailed(result.message);
+    }
+  });
+};
+
+// Emscripten into Glist Studio's folder, its output in the Output panel; then the run asked for.
+const installEmscripten = async (): Promise<void> => {
+  if (isBuildRunning || isStarting || !(await confirmDialog(t('installEmscriptenConfirm')))) return;
+  showPanel('output');
+  const run = outputHistory.begin('web');
+  const result = await window.glistAPI.installEmscripten();
+  appendOutput(result.message, result.success ? 'success' : 'error', run);
+  outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
+  if (result.success) void runInBrowser();
+};
+
 const debugProject = async (): Promise<void> => {
   if (!activeProject || debug.active || isBuildRunning || isStarting) return;
   await whileStarting(async () => {
@@ -3622,6 +3672,9 @@ const configureMenus = (): void => {
         }),
         item(t('profileWithTracy'), () => { void profileProject(); }, {
           disabled: !activeProject || isRunRunning || isBuildRunning || isStarting || !targetPicker.runnable,
+        }),
+        item(t('runInBrowser'), () => { void runInBrowser(); }, {
+          disabled: !activeProject || isRunRunning || isBuildRunning || isStarting,
         }),
         item(t('stop'), stopProject, { shortcut: 'Shift+F5', disabled: !isRunRunning && !isBuildRunning && !debug.active }),
         { kind: 'separator' },

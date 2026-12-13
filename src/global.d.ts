@@ -451,6 +451,14 @@ interface GlistProfileStart extends GlistProcessResult {
   noProfiler?: boolean;
 }
 
+// Run in Browser (web-build.ts): the page's address once it is served; or what
+// is missing, Emscripten or the gipWebGL plugin, which the window offers to install.
+interface GlistWebRun extends GlistProcessResult {
+  url?: string;
+  missingEmscripten?: boolean;
+  missingPlugin?: boolean;
+}
+
 interface GlistDebugStart {
   success: boolean;
   // What the program is given, from Settings.
@@ -870,6 +878,10 @@ interface Window {
     runProject(): Promise<GlistProcessResult>;
     // Run > Profile with Tracy: the Profile build run with Tracy's viewer connected.
     profileProject(): Promise<GlistProfileStart>;
+    // Run > Run in Browser: built with Emscripten and served on this computer.
+    runInBrowser(): Promise<GlistWebRun>;
+    // Emscripten into Glist Studio's folder, its output in the Output panel.
+    installEmscripten(): Promise<GlistProcessResult>;
     // The build's targets, configuring once if the build folder does not describe them yet.
     listTargets(): Promise<GlistTarget[]>;
     // The target Build, Run and Debug use; null for the app, built with everything.
