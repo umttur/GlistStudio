@@ -1,7 +1,8 @@
 // File icons from Seti, the icon font VS Code shows files with (MIT, see
 // THIRD_PARTY_NOTICES.md). Glyphs and colors follow VS Code's Seti theme, except
 // that headers get the C++ glyph, since Glist is C++, and a few types Seti leaves
-// plain borrow a close glyph: CMake scripts, 3D models, and Apple's XML files.
+// plain borrow a close glyph: CMake scripts, 3D models, shaders (the pinwheel of
+// Seti's widget icon), and Apple's XML files.
 
 export type FileIconColor = 'blue' | 'purple' | 'yellow' | 'green' | 'orange' | 'red' | 'pink' | 'grey' | 'git' | 'plain';
 
@@ -41,6 +42,7 @@ const seti = {
   plain: { glyph: '\ue023', color: 'plain' },
   powershell: { glyph: '\ue074', color: 'blue' },
   python: { glyph: '\ue07b', color: 'blue' },
+  shader: { glyph: '\ue0a1', color: 'purple' },
   shell: { glyph: '\ue089', color: 'green' },
   svg: { glyph: '\ue091', color: 'purple' },
   swift: { glyph: '\ue092', color: 'orange' },
@@ -97,6 +99,9 @@ const byExtension = new Map(Object.entries<SetiIcon>({
   csv: 'csv', db: 'database', sqlite: 'database', pdf: 'pdf',
   html: 'html', htm: 'html', css: 'css', js: 'javascript', mjs: 'javascript', ts: 'typescript',
   py: 'python', lua: 'lua', java: 'java', gradle: 'gradle', swift: 'swift',
+  // As glsl-language.ts lists them.
+  glsl: 'shader', vert: 'shader', frag: 'shader', geom: 'shader', comp: 'shader', tesc: 'shader', tese: 'shader',
+  vs: 'shader', fs: 'shader', gs: 'shader', vsh: 'shader', fsh: 'shader', gsh: 'shader',
 }));
 
 export const fileIcon = (fileName: string): FileIcon => {

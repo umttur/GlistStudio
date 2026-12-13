@@ -11,6 +11,7 @@ Glist Studio is a lightweight desktop IDE for Glist Engine projects, built with 
 - Formatting in Glist Engine's own style (tabs, braces on the same line, `if(` without a space) or by the project's `.clang-format`: Reformat File for a whole file, and on saving only the lines changed, with `#include`s left where they are. Settings, under General, chooses the style
 - Search Everywhere (Shift twice), Find in Files (Ctrl+Shift+F) and a command palette (Ctrl+Shift+P)
 - Images open as pictures, fitted to their tab
+- Shaders (`.glsl`, `.vert`, `.frag` and the like) colored as GLSL, Glist Engine's `VERTEX`, `FRAGMENT`, `GLES` and `VULKAN` blocks among them, with completion of GLSL's built-in names. With glslangValidator, mistakes are underlined as you type, found in every way the engine compiles the file: each stage it has blocks for, as desktop OpenGL, and as OpenGL ES and Vulkan where it has blocks for them, run through the engine's own shader preprocessor first
 - Build, run and stop with live output, where file locations open the file at that line; the program's arguments and environment variables are set in Settings
 - With Show all targets on in Settings, a list beside Run of every CMake target, the engine's and plugins' too, as CLion has; Build, Run and Debug use the one chosen
 - A debugger with breakpoints, stepping, variables and the call stack. While paused, pointing at a variable shows its value, with structs and pointers to open as a tree, and a crash stops on the line where it happened, naming the signal or exception

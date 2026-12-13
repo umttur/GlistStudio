@@ -13,6 +13,8 @@ import { AgentSettings } from './agent-settings';
 import { applyTheme, getActiveTheme, onThemeChange, setUpThemePicker } from './appearance';
 import { ClangdClient } from './clangd';
 import { registerCmakeLanguage } from './cmake-language';
+import { glslExtensions, registerGlslLanguage } from './glsl-language';
+import { checkShaderFiles } from './shader-checks';
 import { checkDataFiles } from './data-checks';
 import { DataFormatError, formatIni, formatToml, formatYaml, isDataLanguage } from './data-format';
 import { registerTomlLanguage } from './toml-language';
@@ -528,7 +530,9 @@ if (window.glistFiles) {
 }
 registerCmakeLanguage();
 registerTomlLanguage();
+registerGlslLanguage();
 checkDataFiles();
+checkShaderFiles();
 applyTheme(getActiveTheme());
 
 const setZoom = (percentage: number): void => {
@@ -853,6 +857,7 @@ const languageForFile = (filePath: string): { id: string; label: string } => {
     gitconfig: { id: 'ini', label: 'INI' }, gitmodules: { id: 'ini', label: 'INI' },
     // .clang-format and .clang-tidy are YAML.
     'clang-format': { id: 'yaml', label: 'YAML' }, 'clang-tidy': { id: 'yaml', label: 'YAML' },
+    ...Object.fromEntries(glslExtensions.map((glsl) => [glsl, { id: 'glsl', label: 'GLSL' }])),
   };
   return languages[extension] ?? { id: 'plaintext', label: 'Plain Text' };
 };
