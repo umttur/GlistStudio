@@ -6,7 +6,7 @@ import { newOutputStyle, type OutputStyle } from './output-format';
 // shows one of them again, with when it started and how it ended. With
 // Settings > Build's Clear Output on, each new one shows by itself; with it
 // off, the output runs on as one log, and the list can still pick one out.
-export type OutputRunKind = 'build' | 'cleanBuild' | 'run' | 'debug';
+export type OutputRunKind = 'build' | 'cleanBuild' | 'run' | 'debug' | 'profile';
 export type OutputRunState = 'running' | 'succeeded' | 'failed' | 'stopped';
 
 export interface OutputSection {

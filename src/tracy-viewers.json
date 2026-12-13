@@ -1,0 +1,15 @@
+{
+  "repository": "wolfpld/tracy",
+  "versions": {
+    "0.15.0": {
+      "darwin-arm64": { "file": "macos-0.15.0.zip", "sha256": "8f4b83ca358016d40a0295658c76596e3056e9e2dd9c8afd4a7874e526987b40", "size": 26471882, "program": "tracy-profiler.app/Contents/MacOS/tracy-profiler" },
+      "linux-x64": { "file": "linux-0.15.0.zip", "sha256": "62e6208655d857659cc79e1bea24a190241b10fa88a7f7f88ae2d434725bce39", "size": 30037787, "program": "tracy-profiler-x86_64.AppImage" },
+      "win32-x64": { "file": "windows-0.15.0.zip", "sha256": "3549555e0ce253932b9e37dc2c2b72af9fe46f65c64391cbf1762a4a510f67c7", "size": 31046943, "program": "tracy-profiler.exe" },
+      "win32-arm64": { "file": "windows-0.15.0.zip", "sha256": "3549555e0ce253932b9e37dc2c2b72af9fe46f65c64391cbf1762a4a510f67c7", "size": 31046943, "program": "tracy-profiler.exe" }
+    },
+    "0.12.2": {
+      "win32-x64": { "file": "windows-0.12.2.zip", "sha256": "2c08cc57752007824c1b83e274d2a075d6f1ab4e1184c6ffb265c695aae1618f", "size": 11346053, "program": "tracy-profiler.exe" },
+      "win32-arm64": { "file": "windows-0.12.2.zip", "sha256": "2c08cc57752007824c1b83e274d2a075d6f1ab4e1184c6ffb265c695aae1618f", "size": 11346053, "program": "tracy-profiler.exe" }
+    }
+  }
+}

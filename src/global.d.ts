@@ -435,6 +435,22 @@ interface GlistVariable {
   value: string;
 }
 
+// Tracy, the profiler the engine builds in (tracy.ts): the version the open
+// project's engine pins, null when it has none; whether Tracy publishes a
+// viewer of it for this computer, whether that is installed, and its download's size.
+interface GlistProfilerStatus {
+  version: string | null;
+  available: boolean;
+  installed: boolean;
+  size: number;
+}
+interface GlistProfileStart extends GlistProcessResult {
+  // The viewer is not installed and can be, from Settings or Install Tracy.
+  missingProfiler?: boolean;
+  // The engine builds no Tracy in, or Tracy has no viewer of its version for this computer.
+  noProfiler?: boolean;
+}
+
 interface GlistDebugStart {
   success: boolean;
   // What the program is given, from Settings.
@@ -852,6 +868,8 @@ interface Window {
     // Clean deletes _build first, CMake's cache with it.
     buildProject(clean?: boolean): Promise<GlistProcessResult>;
     runProject(): Promise<GlistProcessResult>;
+    // Run > Profile with Tracy: the Profile build run with Tracy's viewer connected.
+    profileProject(): Promise<GlistProfileStart>;
     // The build's targets, configuring once if the build folder does not describe them yet.
     listTargets(): Promise<GlistTarget[]>;
     // The target Build, Run and Debug use; null for the app, built with everything.
@@ -887,6 +905,8 @@ interface Window {
     debuggerStatus(): Promise<GlistDebuggerStatus>;
     // Again: removes the installed one first.
     installDebugger(again?: boolean): Promise<GlistProcessResult>;
+    profilerStatus(): Promise<GlistProfilerStatus>;
+    installProfiler(): Promise<GlistProcessResult>;
     // A shell terminal may run a shell of its own (terminalShells' id) instead of Settings' choice.
     startTerminal(
       session: GlistTerminalSession, columns: number, rows: number, directory?: string, agent?: GlistAgentId, shell?: string,
@@ -991,6 +1011,8 @@ interface Window {
     onDebugMessage(callback: (message: unknown) => void): () => void;
     onDebugStatus(callback: (status: GlistClangdStatus) => void): () => void;
     onDebuggerInstall(callback: (text: string) => void): () => void;
+    // How much of Tracy's viewer is downloaded, in percent.
+    onProfilerInstall(callback: (percent: number) => void): () => void;
     onTerminalData(callback: (event: { session: GlistTerminalSession; data: string }) => void): () => void;
     onTerminalExit(callback: (event: { session: GlistTerminalSession; exitCode: number }) => void): () => void;
     onAgentInstall(callback: (text: string) => void): () => void;
