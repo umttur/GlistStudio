@@ -48,6 +48,7 @@ export const invokeChannels: Record<InvokeMethod, string> = {
   databaseStamp: 'database:stamp',
   readWorkspaceFile: 'project:read-workspace-file',
   codeStyle: 'project:code-style',
+  checkShader: 'project:check-shader',
   listDependencies: 'project:dependencies',
   searchText: 'project:search-text',
   listFiles: 'project:list-files',

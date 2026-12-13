@@ -30,6 +30,7 @@ import { gatherModel, modelBytes } from './model-files';
 import { modelType } from './models';
 import { glistRoot, studioHome } from './studio-places';
 import { githubRemotes, readRepositoryHead, type RepositoryHead } from './repository-head';
+import { checkShader } from './shader-check';
 import { isGlistEngine, isPublishedPlugin, track } from './metrics';
 import { createRepairChecks } from './repair-checks';
 import { queryPattern } from './text-search';
@@ -1802,6 +1803,10 @@ export const studio: Handlers = {
     );
   },
   listDependencies,
+  // A shader as it is in the editor, checked as the engine compiles it; the path only says its stage.
+  checkShader: (filePath: unknown, text: unknown) => (typeof filePath === 'string' && typeof text === 'string' && text.length <= 1024 * 1024
+    ? checkShader(filePath, text, processEnvironment(resolveToolchain(activeProjectRoot ?? projectsDirectory())))
+    : { checked: false, problems: [] }),
   searchText,
   listFiles,
   getProjectsDirectory: projectsDirectory,
