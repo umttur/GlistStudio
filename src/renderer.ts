@@ -52,6 +52,7 @@ import { EngineView, engineTarget } from './engine-view';
 import { updateCheckout, type CheckoutTarget, type CheckoutUpdateHooks } from './checkout-updates';
 import { GitEditor } from './git-editor';
 import { describeDebugger, installGdb, setUpDebuggerSettings } from './debugger-settings';
+import { describeProfiler, installProfiler, refreshProfiler, setUpProfilerSettings } from './profiler-settings';
 import { GitPanel, type GitPanelView } from './git-panel';
 import { notify, type Notice } from './notifications';
 import { copyReport, errorMessage, ignorableError, setReportWindow } from './debug-report';
@@ -577,6 +578,7 @@ setZoom(zoomPercentage);
 const refreshLanguage = (): void => {
   applyLanguage(getLanguage());
   describeDebugger();
+  describeProfiler();
   runArguments.describe();
   if (!activeProject) {
     projectRootLabel.textContent = t('projectPlaceholder');
@@ -3218,6 +3220,7 @@ const openSelectedProject = async (selected: GlistProjectInfo): Promise<void> =>
   targetPicker.projectChanged(selected.root);
   runArguments.projectChanged(selected.root, selected.name);
   try { if (session) await restoreSession(session); } finally { restoringSession = false; }
+  void refreshProfiler();
   void askForStar();
 };
 
@@ -3441,6 +3444,36 @@ const runProject = async (): Promise<void> => {
   });
 };
 
+// Run > Profile with Tracy: the Profile build run with Tracy's viewer connected
+// to it (tracy.ts). Without the viewer, a notice installs it and profiles then.
+const profileProject = async (): Promise<void> => {
+  if (!activeProject || isRunRunning || isBuildRunning || isStarting) return;
+  await whileStarting(async () => {
+    if (!(await saveProjectFiles())) return;
+    showPanel('output');
+    const run = outputHistory.begin('profile');
+    startingRun = run;
+    buildLog = '';
+    const result = await window.glistAPI.profileProject();
+    void targetPicker.refresh();
+    void reloadOpenFiles();
+    appendOutput(result.message, result.success ? 'success' : 'error', run);
+    if (result.success) return;
+    if (startingRun === run) startingRun = null;
+    outputHistory.finish(run, run.stopRequested ? 'stopped' : 'failed');
+    if (result.missingProfiler) {
+      notify({
+        text: result.message, kind: 'error',
+        actions: [{ label: t('installProfiler'), run: () => { void installProfiler().then((installed) => (installed ? profileProject() : undefined)); } }],
+      });
+    } else if (result.noProfiler) {
+      notify({ text: result.message, kind: 'error' });
+    } else {
+      noticeBuildFailed(result.message);
+    }
+  });
+};
+
 const debugProject = async (): Promise<void> => {
   if (!activeProject || debug.active || isBuildRunning || isStarting) return;
   await whileStarting(async () => {
@@ -3586,6 +3619,9 @@ const configureMenus = (): void => {
         }),
         item(t('debug'), debugProject, {
           shortcut: 'F6', disabled: !activeProject || isBuildRunning || isStarting || debug.active || !targetPicker.runnable,
+        }),
+        item(t('profileWithTracy'), () => { void profileProject(); }, {
+          disabled: !activeProject || isRunRunning || isBuildRunning || isStarting || !targetPicker.runnable,
         }),
         item(t('stop'), stopProject, { shortcut: 'Shift+F5', disabled: !isRunRunning && !isBuildRunning && !debug.active }),
         { kind: 'separator' },
@@ -4298,6 +4334,7 @@ const autoConfigureInput = element<HTMLInputElement>('#auto-configure');
 autoConfigureInput.checked = ((): boolean => { try { return window.localStorage.getItem('glist-studio-auto-configure') !== 'off'; } catch { return true; } })();
 void window.glistAPI.setAutoConfigure(autoConfigureInput.checked);
 void setUpDebuggerSettings();
+void setUpProfilerSettings();
 autoConfigureInput.addEventListener('change', () => {
   try { window.localStorage.setItem('glist-studio-auto-configure', autoConfigureInput.checked ? 'on' : 'off'); } catch { /* Storage may be unavailable. */ }
   void window.glistAPI.setAutoConfigure(autoConfigureInput.checked);

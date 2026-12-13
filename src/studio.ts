@@ -36,6 +36,7 @@ import { createRepairChecks } from './repair-checks';
 import { queryPattern } from './text-search';
 import { toolLanguage } from './tool-language';
 import { keysInCode } from './translations';
+import { engineTracyVersion, installedTracy, installTracy, openTracy, tracyViewerFor } from './tracy';
 
 // What the backend needs from whoever hosts it: the Electron main process or
 // the browser preview server.
@@ -578,7 +579,9 @@ const setCustomPath = (folders: unknown): string[] => {
 };
 
 // Release for Build and Run; Debug, with symbols and no optimization, for the debugger.
-type BuildType = 'Release' | 'Debug';
+// Profile is Release with debug information and Tracy built in (tracy.ts), apart
+// from the Release build, so profiling never rebuilds what Run uses.
+type BuildType = 'Release' | 'Debug' | 'Profile';
 
 const buildDirectoryFor = (projectRoot: string, buildType: BuildType = 'Release'): string =>
   path.join(projectRoot, '_build', buildType);
@@ -674,7 +677,8 @@ const configureIn = async (projectRoot: string, buildDirectory: string, buildTyp
   await askForTargets(buildDirectory);
   const args = [
     '-S', projectRoot, '-B', buildDirectory,
-    `-DCMAKE_BUILD_TYPE=${buildType}`, '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
+    `-DCMAKE_BUILD_TYPE=${buildType === 'Profile' ? 'RelWithDebInfo' : buildType}`, '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
+    ...(buildType === 'Profile' ? ['-DENABLE_TRACY=ON'] : []),
   ];
   if (!existsSync(path.join(buildDirectory, 'CMakeCache.txt')) && toolchain.generator) args.push('-G', toolchain.generator);
   return runBuildCommand(toolchain.cmake, args, projectRoot, toolchain);
@@ -774,7 +778,7 @@ const cleanAndBuild = async (): Promise<ProcessResult> => {
 };
 
 // What a build was for, in usage data.
-type BuildPurpose = 'build' | 'clean' | 'run' | 'debug';
+type BuildPurpose = 'build' | 'clean' | 'run' | 'debug' | 'profile';
 
 const configureAndBuild = async (buildType: BuildType = 'Release', purpose: BuildPurpose = 'build'): Promise<ProcessResult> => {
   if (building) return { success: false, message: msg('buildRunning') };
@@ -982,15 +986,20 @@ const endedAs = (code: number | null, stopped: boolean): string => {
 // About 2.5 MB a second at the batches' pace: far more than can be read, and what the window keeps up with.
 const runOutputLimit = 128 * 1024;
 
-const runProject = async (): Promise<ProcessResult> => {
+const runProject = (): Promise<ProcessResult> => buildAndLaunch('Release', 'run');
+
+// Builds a configuration and runs its program, its output in the window; when
+// launched is given, it runs once the program has started, as Profile opens
+// Tracy's viewer then.
+const buildAndLaunch = async (buildType: BuildType, purpose: BuildPurpose, launched?: () => Promise<void>): Promise<ProcessResult> => {
   if (runProcess) return { success: false, message: msg('appRunning') };
   const projectRoot = requireProjectRoot();
-  sendToRenderer('run:output', outputBanner(msg('outputBuildAndRun')));
-  const buildResult = await configureAndBuild('Release', 'run');
+  sendToRenderer('run:output', outputBanner(msg(purpose === 'profile' ? 'outputProfile' : 'outputBuildAndRun')));
+  const buildResult = await configureAndBuild(buildType, purpose);
   if (!buildResult.success) {
     return { success: false, message: `${msg('runCancelled')}: ${buildResult.message}` };
   }
-  const found = await programFor(projectRoot, 'Release');
+  const found = await programFor(projectRoot, buildType);
   if (!found.program) return found;
   const executable = found.program;
   const toolchain = resolveToolchain(projectRoot);
@@ -1015,20 +1024,59 @@ const runProject = async (): Promise<ProcessResult> => {
     child.stdout.on('data', shown.reader());
     child.stderr.on('data', shown.reader(errorOutput));
     child.once('error', (error) => { shown.flush(); sendToRenderer('run:output', `${msg('launchFailed')}: ${error.message}\n`); });
-    const launched = Date.now();
+    const startedAt = Date.now();
     child.once('close', (exitCode) => {
       shown.flush();
-      track('program_ended', { seconds: Math.round((Date.now() - launched) / 1000), outcome: endedAs(exitCode, runProcess !== child) });
+      track('program_ended', { seconds: Math.round((Date.now() - startedAt) / 1000), outcome: endedAs(exitCode, runProcess !== child) });
       if (runProcess !== child) return;
       runProcess = null;
       // A stopped app has no exit code, only the signal that ended it.
       sendToRenderer('run:status', { running: false, exitCode: exitCode ?? undefined });
     });
+    if (launched) await launched();
     return { success: true, message: `${path.basename(executable)} ${msg('launched')}.` };
   } catch (error) {
     runProcess = null;
     const message = error instanceof Error ? error.message : String(error);
     return { success: false, message: `${msg('launchFailed')}: ${message}` };
+  }
+};
+
+// Run > Profile with Tracy: the Profile build, run with Tracy's viewer connected
+// to it. The viewer has to be the version the engine builds in, installed
+// from Settings or when asked here; without one the window is told which.
+const profilerStatus = (): GlistProfilerStatus => {
+  const version = engineTracyVersion(engineFolder());
+  const viewer = version ? tracyViewerFor(version) : null;
+  return {
+    version, available: Boolean(viewer), installed: Boolean(version && installedTracy(studioHome(), version)), size: viewer?.size ?? 0,
+  };
+};
+const profileProject = async (): Promise<GlistProfileStart> => {
+  const status = profilerStatus();
+  if (!status.version) return { success: false, message: msg('profileNoTracy'), noProfiler: true };
+  const viewer = installedTracy(studioHome(), status.version);
+  if (!viewer) {
+    return status.available
+      ? { success: false, message: msg('profileViewerMissing').replace('{version}', status.version), missingProfiler: true }
+      : { success: false, message: msg('profileNoViewer').replace('{version}', status.version), noProfiler: true };
+  }
+  const environment = processEnvironment(resolveToolchain(requireProjectRoot()));
+  return { ...await buildAndLaunch('Profile', 'profile', () => openTracy(viewer, environment)) };
+};
+let installingProfiler = false;
+const installProfiler = async (): Promise<ProcessResult> => {
+  const { version, available } = profilerStatus();
+  if (!version || !available) return { success: false, message: msg(version ? 'profileNoViewer' : 'profileNoTracy').replace('{version}', version ?? '') };
+  if (installingProfiler) return { success: false, message: msg('profilerInstalling') };
+  installingProfiler = true;
+  try {
+    await installTracy(studioHome(), version, (percent) => sendToRenderer('profiler:install-output', percent));
+    return { success: true, message: msg('profilerInstalled').replace('{version}', version) };
+  } catch (error) {
+    return { success: false, message: error instanceof Error ? error.message : String(error) };
+  } finally {
+    installingProfiler = false;
   }
 };
 
@@ -1838,6 +1886,9 @@ export const studio: Handlers = {
   writeFile: writeProjectFile,
   buildProject: (clean?: unknown) => (clean === true ? cleanAndBuild() : configureAndBuild('Release', 'build')),
   runProject,
+  profileProject,
+  profilerStatus,
+  installProfiler,
   listTargets,
   setTarget,
   stopProject: stopProcesses,
