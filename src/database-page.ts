@@ -5,19 +5,24 @@ import { confirmDialog } from './confirm-dialog';
 import { createTableSql, quoteName, type NewColumn } from './database-sql';
 import { showMenu } from './context-menu';
 import { getLanguage, t } from './localization';
+import { createTranslationTableSql, isTranslationTable, translationTableName } from './translations';
+import { renderTranslations, translationsState } from './translations-view';
 
 // A SQLite database in a tab of its own (database.ts does the work): its
 // tables and views beside it; a table's rows a page at a time, sorted, filtered
 // with an SQL condition, changed in place, added and deleted; what it is made
 // of; SQL typed and run; and new tables made from a form that shows their SQL.
+// A table of translations, as Glist Engine reads them, also as a grid of
+// languages (translations-view.ts).
 // Changes wait to be committed to the file, or discarded, from a bar over it.
 
 export interface DatabasePage {
   name: string;
   // Read on each call: a renamed file's tab goes on with its new path.
   path: string;
-  // A new name for a table, asked as renaming a file is.
+  // A new name for a table, asked as renaming a file is; and one for a language of translations.
   askName(initial: string): Promise<string | null>;
+  askLanguage?(initial: string): Promise<string | null>;
   error?: string;
   // What waits to be committed, as last heard: closing the tab asks about it.
   pending?: GlistDatabasePending;
@@ -25,7 +30,8 @@ export interface DatabasePage {
   stop(): void;
 }
 
-type Shown = { kind: 'table'; name: string; view: 'data' | 'structure' } | { kind: 'sql' } | { kind: 'new' };
+type TableView = 'data' | 'structure' | 'translations';
+type Shown = { kind: 'table'; name: string; view: TableView } | { kind: 'sql' } | { kind: 'new' };
 
 // What was typed in each database's SQL console, kept while the studio runs.
 const consoles = new Map<string, string>();
@@ -137,7 +143,7 @@ export const renderDatabasePage = (target: HTMLElement, page: DatabasePage): { d
         item.append(make('span', 'database-item-name', table.name), make('span', 'database-item-count', table.rows === null ? '' : rowCount(table.rows, table.moreRows)));
         item.classList.toggle('active', shown.kind === 'table' && shown.name === table.name);
         item.title = table.name;
-        item.addEventListener('click', () => show({ kind: 'table', name: table.name, view: shown.kind === 'table' ? shown.view : 'data' }));
+        item.addEventListener('click', () => show({ kind: 'table', name: table.name, view: shown.kind === 'table' ? shown.view : firstView(table) }));
         return item;
       }),
     ] : []);
@@ -151,6 +157,20 @@ export const renderDatabasePage = (target: HTMLElement, page: DatabasePage): { d
       creating.classList.toggle('active', shown.kind === 'new');
       creating.addEventListener('click', () => show({ kind: 'new' }));
       actions.append(creating);
+    }
+    // A table of translations as Glist Engine reads them, with one language to
+    // begin with: offered in a database where gDatabase looks, or an empty one.
+    const forTheEngine = page.path.replace(/\\/g, '/').includes('/assets/databases/') || schema?.tables.length === 0;
+    if (schema && !schema.readOnly && forTheEngine && !schema.tables.some((table) => table.name.toLowerCase() === translationTableName.toLowerCase())) {
+      const translations = button(t('translationNewTable'), 'database-item database-action');
+      translations.addEventListener('click', () => {
+        void api.databaseQuery(page.path, createTranslationTableSql(translationTableName, 'EN')).then(async ([result]) => {
+          if (result && 'error' in result && result.error) { say(result.error, true); return; }
+          await reloadSchema();
+          await show({ kind: 'table', name: translationTableName, view: 'translations' });
+        }, (error: unknown) => say(message(error), true));
+      });
+      actions.append(translations);
     }
     const facts = make('div', 'database-facts', [schema ? `SQLite ${schema.version}` : '', schema?.readOnly ? t('databaseReadOnly') : ''].filter(Boolean).join(' · '));
     list.replaceChildren(actions, ...group(t('databaseTables'), tables), ...group(t('databaseViews'), views),
@@ -195,6 +215,10 @@ export const renderDatabasePage = (target: HTMLElement, page: DatabasePage): { d
     if (shown.kind === 'table' && !schema.tables.some((table) => shown.kind === 'table' && table.name === shown.name)) shown = { kind: 'sql' };
     renderList();
   };
+
+  // A table of translations opens as one; any other as its rows.
+  const firstView = (table: GlistDatabaseTable): TableView => (isTranslationTable(table) ? 'translations' : 'data');
+  const translations = translationsState();
 
   // A table's or view's rows.
   const rowsState = { offset: 0, orderBy: '', descending: false, where: '', selected: new Set<number>(), scroll: null as { top: number; left: number } | null };
@@ -611,6 +635,7 @@ export const renderDatabasePage = (target: HTMLElement, page: DatabasePage): { d
     if (next.kind !== 'table' || shown.kind !== 'table' || next.name !== shown.name) {
       Object.assign(rowsState, { offset: 0, orderBy: '', descending: false, where: '' });
       rowsState.selected.clear();
+      translations.selected.clear();
     }
     leaveEditor();
     shown = next;
@@ -621,18 +646,43 @@ export const renderDatabasePage = (target: HTMLElement, page: DatabasePage): { d
     if (next.kind === 'new') { renderNew(); return; }
     const table = schema?.tables.find((each) => each.name === next.name);
     if (!table) return;
+    const translated = isTranslationTable(table);
+    if (next.view === 'translations' && !translated) shown = { ...next, view: 'data' };
+    const view = shown.kind === 'table' ? shown.view : 'data';
     const header = make('div', 'database-header');
     const tabs = make('div', 'database-tabs');
-    (['data', 'structure'] as const).forEach((which) => {
-      const tab = button(t(which === 'data' ? 'databaseData' : 'databaseStructure'), 'database-tab');
-      tab.classList.toggle('active', next.view === which);
+    const views: TableView[] = translated ? ['translations', 'data', 'structure'] : ['data', 'structure'];
+    const labels = { translations: t('databaseTranslations'), data: t('databaseData'), structure: t('databaseStructure') };
+    views.forEach((which) => {
+      const tab = button(labels[which], 'database-tab');
+      tab.classList.toggle('active', view === which);
       tab.addEventListener('click', () => { void show({ ...next, view: which }); });
       tabs.append(tab);
     });
     header.append(make('h2', 'database-title', table.name), tabs);
     if (table.kind === 'view' || schema?.readOnly) header.append(make('span', 'database-badge', t('databaseReadOnly')));
     main.append(header);
-    await (next.view === 'data' ? renderData(table) : renderStructure(table));
+    if (view === 'translations') {
+      await renderTranslations({
+        path: page.path,
+        table,
+        editable: !schema?.readOnly,
+        host: main,
+        status,
+        make,
+        button,
+        words,
+        say,
+        message,
+        heard: (pending) => heard(page, pending),
+        reloadSchema,
+        redraw: () => show(shown),
+        askLanguage: (initial) => page.askLanguage?.(initial) ?? Promise.resolve(null),
+        isOpen: () => !disposed && shown.kind === 'table' && shown.name === table.name && shown.view === 'translations',
+      }, translations);
+      return;
+    }
+    await (view === 'data' ? renderData(table) : renderStructure(table));
   };
 
   // After a commit or a discard, every side showing the tab reads again what
@@ -651,8 +701,9 @@ export const renderDatabasePage = (target: HTMLElement, page: DatabasePage): { d
 
   main.append(make('p', 'readme-status', t('databaseOpening')));
   void reloadSchema().then(() => {
-    const first = schema?.tables[0];
-    return show(first ? { kind: 'table', name: first.name, view: 'data' } : { kind: 'sql' });
+    // The engine's table of translations first, when there is one.
+    const first = schema?.tables.find((table) => table.name === translationTableName && isTranslationTable(table)) ?? schema?.tables[0];
+    return show(first ? { kind: 'table', name: first.name, view: firstView(first) } : { kind: 'sql' });
   }).catch((error: unknown) => {
     if (disposed) return;
     const failed = make('p', 'readme-status', `${t('databaseFailed')}: ${message(error)}`);

@@ -990,6 +990,27 @@ html[data-kind="light"] .settings-tab.active { background: var(--ui-raised); }
 .database-sortable[data-sort="descending"]::after { content: " ▼"; color: var(--ui-accent); font-size: 9px; }
 .database-number { text-align: right; font-variant-numeric: tabular-nums; }
 .database-null, .database-blob { color: var(--ui-fg-faint); font-style: italic; }
+/* A table of translations (translations-view.ts): a key on each row, a language in each column. */
+.translations-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-fg); font-size: 12.5px; white-space: nowrap; }
+.database-filter.translations-new { flex: 0 1 170px; min-width: 120px; }
+.database-filter.translations-new-language { flex-basis: 190px; }
+.translations-notes { display: flex; flex-direction: column; gap: 4px; padding: 0 16px; }
+.translations-notes:not(:empty) { padding-bottom: 10px; }
+.translations-warning, .translations-code { margin: 0; padding: 5px 10px; border-left: 3px solid var(--ui-warning); border-radius: 3px; color: var(--ui-fg-strong); background: color-mix(in srgb, var(--ui-warning) 12%, var(--ui-chrome)); font-size: 12px; line-height: 1.5; user-select: text; }
+.translations-code { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-left-color: var(--ui-accent); background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-chrome)); }
+.translations-code-key { padding: 0 4px; border-radius: 3px; background: var(--ui-inset); font: var(--font-code-size) var(--font-code); }
+.translations-code .database-button { height: 22px; margin-left: 4px; }
+.translations-grid { width: 100%; }
+.translations-grid th.translations-language { min-width: 140px; }
+.translations-language-name { margin-right: 4px; }
+.translations-progress { color: var(--ui-fg-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.translations-grid td { max-width: 420px; white-space: pre-wrap; vertical-align: top; }
+.translations-grid td.translations-key { color: var(--ui-fg-strong); }
+.translations-grid td.translations-missing { color: var(--ui-warning); background: color-mix(in srgb, var(--ui-warning) 7%, transparent); font-family: var(--font-ui); font-size: 11.5px; }
+.translations-grid td.translations-flagged { text-decoration: underline wavy var(--ui-warning); text-underline-offset: 3px; }
+.translations-grid td.editing { padding: 0; }
+.translations-input { display: block; width: 100%; min-width: 160px; height: auto; padding: 3px 8px; resize: vertical; }
+.translations-usage { flex: none; margin: 0; padding: 8px 16px; border-top: 1px solid var(--ui-border); color: var(--ui-fg-muted); background: var(--ui-chrome); font: var(--font-code-size)/1.5 var(--font-code); white-space: pre; overflow-x: auto; user-select: text; }
 .database-editable { cursor: text; }
 .database-grid td.editing { padding: 0; }
 .database-cell-input { box-sizing: border-box; width: 100%; min-width: 90px; height: 26px; padding: 0 8px; border: 1px solid var(--ui-border-strong); border-radius: 0; outline: none; color: var(--ui-fg-strong); background: var(--ui-bg); font: inherit; }
