@@ -35,6 +35,7 @@ import { isGlistEngine, isPublishedPlugin, track } from './metrics';
 import { createRepairChecks } from './repair-checks';
 import { queryPattern } from './text-search';
 import { toolLanguage } from './tool-language';
+import { keysInCode } from './translations';
 
 // What the backend needs from whoever hosts it: the Electron main process or
 // the browser preview server.
@@ -1234,6 +1235,23 @@ const tellProjectOpened = async (template?: string): Promise<void> => {
   });
 };
 
+// The keys the open project's code looks up with a string written out, for the
+// Translations view of a database (translations.ts): where each is, by file and line.
+const sourceFile = /\.(c|cc|cpp|cxx|h|hh|hpp|hxx|inl)$/i;
+const localizationKeys = async (): Promise<GlistLocalizationKey[]> => {
+  if (!activeProjectRoot) return [];
+  const files = (await filesIn([{ path: activeProjectRoot, name: path.basename(activeProjectRoot), kind: 'project' }]))
+    .filter((file) => sourceFile.test(file.path));
+  const found: GlistLocalizationKey[] = [];
+  for (const file of files) {
+    const stats = await fs.stat(file.path).catch((): null => null);
+    if (!stats || stats.size > 2 * 1024 * 1024) continue;
+    const text = await fs.readFile(file.path, 'utf8').catch(() => '');
+    if (text.includes('localizeWord')) keysInCode(text).forEach(({ key, line }) => found.push({ key, file: file.path, line }));
+  }
+  return found;
+};
+
 // Where Find in Files and Search Everywhere look: the project, and with
 // dependencies, the engine and the plugins it names.
 const searchFoldersFor = async (dependencies: boolean): Promise<SearchFolder[]> => {
@@ -1807,6 +1825,7 @@ export const studio: Handlers = {
   checkShader: (filePath: unknown, text: unknown) => (typeof filePath === 'string' && typeof text === 'string' && text.length <= 1024 * 1024
     ? checkShader(filePath, text, processEnvironment(resolveToolchain(activeProjectRoot ?? projectsDirectory())))
     : { checked: false, problems: [] }),
+  localizationKeys,
   searchText,
   listFiles,
   getProjectsDirectory: projectsDirectory,

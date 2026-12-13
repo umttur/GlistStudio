@@ -593,7 +593,7 @@ const requestName = (titleKey: TranslationKey, labelKey: TranslationKey, initial
     const submit = inputForm.querySelector<HTMLButtonElement>('button[type="submit"]');
     title.textContent = t(titleKey);
     label.textContent = t(labelKey);
-    if (submit) submit.textContent = titleKey === 'rename' || titleKey === 'databaseRenameTable' ? t('rename') : t('create');
+    if (submit) submit.textContent = ['rename', 'databaseRenameTable', 'translationRenameLanguage'].includes(titleKey) ? t('rename') : t('create');
     inputValue.value = initial;
     const cleanup = (value: string | null): void => {
       inputForm.removeEventListener('submit', onSubmit);
@@ -1963,7 +1963,8 @@ const openDatabase = (filePath: string): void => openPageTab<DatabaseTab>(
     path: filePath,
     name: baseName(filePath),
     page: {
-      name: baseName(filePath), path: filePath, askName: (initial) => requestName('databaseRenameTable', 'databaseTableName', initial), stop: stopDatabases,
+      name: baseName(filePath), path: filePath, askName: (initial) => requestName('databaseRenameTable', 'databaseTableName', initial),
+      askLanguage: (initial) => requestName('translationRenameLanguage', 'translationLanguageName', initial), stop: stopDatabases,
     },
     version: 0,
   },
