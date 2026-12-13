@@ -97,6 +97,10 @@ Object.assign(api, {
   // The browser draws the page; the server has no say in how.
   startupSettings: async (): Promise<null> => null,
   setStartupSettings: async (settings: GlistStartupSettings): Promise<GlistStartupSettings> => settings,
+  // The browser version runs from source, which sends no usage data.
+  metricsChoice: async (): Promise<null> => null,
+  setMetricsChoice: async (): Promise<null> => null,
+  trackMetric: async (): Promise<void> => undefined,
   // The browser version runs from source, which updates through git.
   updateState: async (): Promise<GlistUpdateState> => ({ state: 'unavailable' }),
   checkForUpdates: async (): Promise<GlistUpdateState> => ({ state: 'unavailable' }),

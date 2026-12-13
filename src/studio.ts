@@ -29,7 +29,8 @@ import { diffDatabase, fileStamp } from './database-diff';
 import { gatherModel, modelBytes } from './model-files';
 import { modelType } from './models';
 import { glistRoot, studioHome } from './studio-places';
-import { readRepositoryHead, type RepositoryHead } from './repository-head';
+import { githubRemotes, readRepositoryHead, type RepositoryHead } from './repository-head';
+import { isGlistEngine, isPublishedPlugin, track } from './metrics';
 import { createRepairChecks } from './repair-checks';
 import { queryPattern } from './text-search';
 import { toolLanguage } from './tool-language';
@@ -405,6 +406,7 @@ const createProjectFromTemplate = async (
   await rememberProject(target).catch((): undefined => undefined);
   void git.projectChanged();
   void rememberConfiguration(target);
+  void tellProjectOpened(templateName);
   return { root: target, name: projectName, hasCMakeProject: true };
 };
 
@@ -766,10 +768,13 @@ const cleanAndBuild = async (): Promise<ProcessResult> => {
   } catch (error) {
     return { success: false, message: `${msg('buildStartFailed')}: ${error instanceof Error ? error.message : String(error)}` };
   }
-  return configureAndBuild('Release');
+  return configureAndBuild('Release', 'clean');
 };
 
-const configureAndBuild = async (buildType: BuildType = 'Release'): Promise<ProcessResult> => {
+// What a build was for, in usage data.
+type BuildPurpose = 'build' | 'clean' | 'run' | 'debug';
+
+const configureAndBuild = async (buildType: BuildType = 'Release', purpose: BuildPurpose = 'build'): Promise<ProcessResult> => {
   if (building) return { success: false, message: msg('buildRunning') };
   building = true;
   buildGeneration += 1;
@@ -778,21 +783,32 @@ const configureAndBuild = async (buildType: BuildType = 'Release'): Promise<Proc
   const projectRoot = requireProjectRoot();
   const toolchain = resolveToolchain(projectRoot);
   const buildDirectory = buildDirectoryFor(projectRoot, buildType);
+  // How long each step took and how it ended, for usage data; a first build
+  // configures from nothing and builds the engine too.
+  const fresh = !existsSync(path.join(buildDirectory, 'CMakeCache.txt'));
+  const timing = { outcome: 'start_failed', configure: 0, build: 0 };
+  let since = Date.now();
+  const took = (): number => { const now = Date.now(); const spent = now - since; since = now; return spent; };
 
   sendToRenderer('build:status', { running: true, label: msg('configuring') });
   try {
     const configureCode = await configure(projectRoot, buildType, toolchain);
+    timing.configure = took();
     if (buildType === 'Release') await rememberConfiguration(projectRoot);
-    if (stopped()) return { success: false, message: msg('stopped') };
+    if (stopped()) { timing.outcome = 'stopped'; return { success: false, message: msg('stopped') }; }
     if (configureCode !== 0) {
+      timing.outcome = 'configure_failed';
       return { success: false, message: `${msg('configureFailed')}: ${configureCode}.` };
     }
     sendToRenderer('build:status', { running: true, label: msg('building') });
+    took();
     const buildCode = await runBuildCommand(
       // A bare --parallel lets make start every job at once.
       toolchain.cmake, ['--build', buildDirectory, ...(chosenTarget ? ['--target', chosenTarget] : []), '--parallel', String(availableParallelism())],
       projectRoot, toolchain,
     );
+    timing.build = took();
+    timing.outcome = stopped() ? 'stopped' : buildCode === 0 ? 'succeeded' : 'build_failed';
     return buildCode === 0
       ? { success: true, message: msg('buildSucceeded') }
       : { success: false, message: `${msg('buildFailed')}: ${buildCode}.` };
@@ -800,6 +816,10 @@ const configureAndBuild = async (buildType: BuildType = 'Release'): Promise<Proc
     const message = error instanceof Error ? error.message : String(error);
     return { success: false, message: `${msg('buildStartFailed')}: ${message}` };
   } finally {
+    track('build', {
+      purpose, build_type: buildType, outcome: timing.outcome, fresh, configure_ms: timing.configure, build_ms: timing.build,
+      jobs: availableParallelism(), target: chosenTarget ? 'chosen' : 'default',
+    });
     tellClangd();
     if (!stopped()) {
       building = false;
@@ -949,6 +969,14 @@ const findRunnable = async (projectRoot: string, buildType: BuildType = 'Release
   }
 };
 
+// How a program ended, for usage data: by itself, with an error, in a crash (a
+// signal, or on Windows an exception's status), or stopped from the studio.
+const endedAs = (code: number | null, stopped: boolean): string => {
+  if (stopped) return 'stopped';
+  if (code === 0) return 'exited';
+  return code === null || code >= 0xC0000000 ? 'crashed' : 'failed';
+};
+
 // About 2.5 MB a second at the batches' pace: far more than can be read, and what the window keeps up with.
 const runOutputLimit = 128 * 1024;
 
@@ -956,7 +984,7 @@ const runProject = async (): Promise<ProcessResult> => {
   if (runProcess) return { success: false, message: msg('appRunning') };
   const projectRoot = requireProjectRoot();
   sendToRenderer('run:output', outputBanner(msg('outputBuildAndRun')));
-  const buildResult = await configureAndBuild();
+  const buildResult = await configureAndBuild('Release', 'run');
   if (!buildResult.success) {
     return { success: false, message: `${msg('runCancelled')}: ${buildResult.message}` };
   }
@@ -985,8 +1013,10 @@ const runProject = async (): Promise<ProcessResult> => {
     child.stdout.on('data', shown.reader());
     child.stderr.on('data', shown.reader(errorOutput));
     child.once('error', (error) => { shown.flush(); sendToRenderer('run:output', `${msg('launchFailed')}: ${error.message}\n`); });
+    const launched = Date.now();
     child.once('close', (exitCode) => {
       shown.flush();
+      track('program_ended', { seconds: Math.round((Date.now() - launched) / 1000), outcome: endedAs(exitCode, runProcess !== child) });
       if (runProcess !== child) return;
       runProcess = null;
       // A stopped app has no exit code, only the signal that ended it.
@@ -1070,6 +1100,7 @@ export const openProjectAt = async (projectRoot: string): Promise<GlistProjectIn
   await rememberProject(root).catch((): undefined => undefined);
   void git.projectChanged();
   void rememberConfiguration(root);
+  void tellProjectOpened();
   return {
     root,
     name: path.basename(root),
@@ -1177,6 +1208,31 @@ const listDependencies = async (): Promise<GlistDependency[]> => {
   ];
 };
 
+// What a project is built on, for usage data: whether its engine is
+// GlistEngine's, with the commit and a usual branch when it is, and its
+// plugins, named only when published (metrics.ts); others only counted.
+const engineBranches = new Set(['main', 'master', 'develop', 'dev']);
+const tellProjectOpened = async (template?: string): Promise<void> => {
+  const dependencies = await listDependencies().catch((): GlistDependency[] => []);
+  const engine = dependencies.find((dependency) => dependency.kind === 'engine');
+  const plugins = dependencies.filter((dependency) => dependency.kind === 'plugin');
+  const published: string[] = [];
+  for (const plugin of plugins) {
+    if (plugin.exists && isPublishedPlugin(plugin.name, await githubRemotes(plugin.path))) published.push(plugin.name);
+  }
+  const official = engine?.exists ? isGlistEngine(await githubRemotes(engine.path)) : false;
+  const head = official && engine ? await readRepositoryHead(engine.path).catch((): null => null) : null;
+  track(template ? 'project_created' : 'project_opened', {
+    engine: !engine?.exists ? 'missing' : official ? 'GlistEngine' : 'other',
+    ...(head?.commit ? { engine_commit: head.commit.slice(0, 12) } : {}),
+    ...(head?.branch ? { engine_branch: engineBranches.has(head.branch) ? head.branch : 'other' } : {}),
+    plugins: published,
+    other_plugins: plugins.length - published.length,
+    missing_plugins: plugins.filter((plugin) => !plugin.exists).length,
+    ...(template ? { template } : {}),
+  });
+};
+
 // Where Find in Files and Search Everywhere look: the project, and with
 // dependencies, the engine and the plugins it names.
 const searchFoldersFor = async (dependencies: boolean): Promise<SearchFolder[]> => {
@@ -1235,6 +1291,7 @@ const startClangd = async (): Promise<GlistClangdStatus> => {
   // Lets clangd ask the Glist clang for its system headers and target.
   if (toolchain.toolBin) args.push(`--query-driver=${path.join(toolchain.toolBin, '*').replace(/\\/g, '/')}`);
   const status = await clangd.start({ command: 'clangd', args, cwd: projectRoot, env: processEnvironment(toolchain) });
+  track('clangd_started', { running: status.running, compile_commands: compileCommands });
   if (!status.running) return { running: false, message: `${msg('clangdMissing')}: ${status.message}` };
   // Without them, the renderer says to build once (clangd.ts, buildNeeded).
   return { running: true, message: '', compileCommands };
@@ -1251,8 +1308,14 @@ const debugAdapter = new MessageProcess(
 // renderer then launches the program through the adapter.
 const startDebugging = async (): Promise<GlistDebugStart> => {
   const projectRoot = requireProjectRoot();
-  const build = await configureAndBuild('Debug');
+  const build = await configureAndBuild('Debug', 'debug');
   if (!build.success) return { success: false, message: `${msg('debugCancelled')}: ${build.message}` };
+  const start = await startDebugAdapter(projectRoot);
+  track('debug_started', { success: start.success, ...(start.flavor ? { debugger: start.flavor } : {}), missing_debugger: start.missingDebugger === true });
+  return start;
+};
+
+const startDebugAdapter = async (projectRoot: string): Promise<GlistDebugStart> => {
   const found = await programFor(projectRoot, 'Debug');
   if (!found.program) return { success: false, message: found.message };
   const { program } = found;
@@ -1749,7 +1812,7 @@ export const studio: Handlers = {
   },
   getPlatform: () => process.platform,
   writeFile: writeProjectFile,
-  buildProject: (clean?: unknown) => (clean === true ? cleanAndBuild() : configureAndBuild('Release')),
+  buildProject: (clean?: unknown) => (clean === true ? cleanAndBuild() : configureAndBuild('Release', 'build')),
   runProject,
   listTargets,
   setTarget,

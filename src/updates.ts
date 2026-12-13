@@ -149,6 +149,9 @@ const describe = (update: GlistUpdateState): void => {
 
 export const canUpdate = (): boolean => supported;
 
+// For usage data: whether updates come by themselves, and previews with them.
+export const updateSettings = (): { auto_update: boolean; previews: boolean } => ({ auto_update: automatic(), previews: previews() });
+
 export const checkForUpdates = (): void => {
   asked = true;
   void window.glistAPI.checkForUpdates(previews());

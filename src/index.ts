@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, promises as fs, readFileSync, writeFileSync } from 'node:fs';
-import { homedir, release } from 'node:os';
+import { availableParallelism, homedir, release, totalmem } from 'node:os';
 import path from 'node:path';
 import {
   app, BrowserWindow, clipboard, dialog, ipcMain, Menu, MessageChannelMain, nativeTheme, screen, shell, utilityProcess, type IpcMainInvokeEvent, type MenuItemConstructorOptions,
@@ -18,12 +18,17 @@ import {
   source, tidySquirrelFolders, updateState,
 } from './updater';
 import { githubCommitPage } from './repository-head';
+import { errorKind, setMetricsSink, track, type MetricProperties } from './metrics';
+import { createMetricsSender, posthogHost } from './metrics-sender';
 import { endProcessTree } from './process-tree';
 
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
 // The commit the app was built from (webpack.main.config.ts), empty when unknown.
 declare const GLIST_STUDIO_COMMIT: string;
+// PostHog's project key, from POSTHOG_KEY as the app was built (webpack.main.config.ts).
+// It only adds events, so it is no secret; without it nothing is sent and no one is asked.
+declare const GLIST_STUDIO_POSTHOG_KEY: string;
 
 
 if (require('electron-squirrel-startup')) app.quit();
@@ -91,6 +96,7 @@ const msg = (key: keyof Words['studio']): string => languages[language].studio[k
 const showMainError = (error: unknown, stopped: boolean): void => {
   console.error(error);
   log('error', `${stopped ? 'uncaught error' : 'unhandled rejection'}: ${errorText(error)}`);
+  track('main_error', { error: errorKind(error), stopped });
   const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
   if (window && !window.webContents.isDestroyed()) window.webContents.send(eventChannels.onAppError, appError('main', error));
   else if (stopped) dialog.showErrorBox(msg('mainProcessError'), error instanceof Error && error.stack ? error.stack : String(error));
@@ -122,6 +128,29 @@ if (firstInstance && !require('electron-squirrel-startup')) {
     release: release(), systemVersion: process.getSystemVersion(), versions: process.versions,
   });
 }
+
+// Anonymous usage data (metrics-sender.ts), once the person using it says yes:
+// from installed copies only, or from one run from source when
+// GLIST_STUDIO_METRICS_HOST names a server to try it against.
+const metricsHost = process.env.GLIST_STUDIO_METRICS_HOST;
+const metrics = createMetricsSender({
+  folder: studioHome(),
+  version: app.getVersion(),
+  host: metricsHost || posthogHost,
+  key: metricsHost ? 'test' : app.isPackaged && typeof GLIST_STUDIO_POSTHOG_KEY === 'string' ? GLIST_STUDIO_POSTHOG_KEY : '',
+  common: {
+    version: app.getVersion(),
+    channel: /-dev\.\d+$/.test(app.getVersion()) ? 'preview' : 'release',
+    os: ({ darwin: 'macOS', win32: 'Windows', linux: 'Linux' } as Record<string, string>)[process.platform] ?? process.platform,
+    os_version: process.getSystemVersion(),
+    arch: process.arch,
+    electron: process.versions.electron,
+    cpus: availableParallelism(),
+    memory_gb: Math.round(totalmem() / 2 ** 30),
+  },
+});
+setMetricsSink(metrics.record);
+let startTold = false;
 
 // What a window told its backend that a new one would need, if that one
 // stopped: the last of each setting it sent, and the project it opened.
@@ -246,7 +275,11 @@ const startBackend = (window: BrowserWindow): Backend => {
   // The backend's own lines for the log, and the error about to stop it.
   child.on('message', (message: FromBackend) => {
     if (message.kind === 'log' && isLogLevel(message.level)) logAs(`backend ${contents.id}`, message.level, message.text);
-    else if (message.kind === 'crash') log('error', `${who} crashed: ${errorText(message.error)}`);
+    else if (message.kind === 'metric') metrics.record(message.event, message.properties);
+    else if (message.kind === 'crash') {
+      log('error', `${who} crashed: ${errorText(message.error)}`);
+      track('backend_crashed', { error: errorKind(message.error) });
+    }
   });
   const post = (message: ToBackend): void => child.postMessage(message);
   const pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
@@ -307,6 +340,7 @@ const startBackend = (window: BrowserWindow): Backend => {
     const left = database?.process;
     if (left) setTimeout(() => left.kill(), 3000);
     if (stopping || window.isDestroyed()) return;
+    track('backend_exited', { code: code ?? -1, crashed: crash !== null });
     const next = startBackend(window);
     const memory = memories.get(contents.id);
     const restored = (async () => {
@@ -322,11 +356,18 @@ const startBackend = (window: BrowserWindow): Backend => {
   });
   return {
     // A call that takes long is logged, with its method and how long only.
-    call: (method, args) => timeCall(method, new Promise((resolve, reject) => {
-      calls += 1;
-      pending.set(calls, { resolve, reject });
-      post({ kind: 'call', call: { id: calls, method, args } });
-    }), `${who}: `),
+    // Counted by its method, for which parts of the studio are used (metrics-sender.ts).
+    call: (method, args) => {
+      const started = Date.now();
+      const call = timeCall(method, new Promise((resolve, reject) => {
+        calls += 1;
+        pending.set(calls, { resolve, reject });
+        post({ kind: 'call', call: { id: calls, method, args } });
+      }), `${who}: `);
+      const counted = (): void => metrics.countCall(method, Date.now() - started);
+      call.then(counted, counted);
+      return call;
+    },
     shutdown: () => {
       if (!stopping) {
         stopping = true;
@@ -599,6 +640,10 @@ const ownHandlers: Partial<Record<InvokeMethod, OwnHandler>> = {
     await fs.writeFile(startupFile(), JSON.stringify(settings, null, 2), 'utf8');
     return settings;
   },
+  metricsChoice: () => metrics.choice(),
+  setMetricsChoice: (_event, share: unknown) => metrics.setShare(share === true),
+  // What the window says is checked again there, as from anywhere (metrics.ts).
+  trackMetric: (_event, event: unknown, properties: unknown) => { if (typeof event === 'string') metrics.record(event, properties as MetricProperties); },
   updateState: () => updateState(),
   checkForUpdates: (_event, previews?: unknown) => checkForUpdates(previews),
   installUpdate: () => installUpdate(),
@@ -665,6 +710,16 @@ const createWindow = (first?: FirstProject, saved?: SavedWindow): BrowserWindow 
   createdWindow.once('ready-to-show', () => {
     if (saved?.maximized) createdWindow.maximize();
     else createdWindow.show();
+    // How long the first window took to show, from the app's start.
+    if (!startTold) {
+      startTold = true;
+      track('studio_started', {
+        startup_ms: Math.round(process.uptime() * 1000),
+        windows: BrowserWindow.getAllWindows().length,
+        hardware_acceleration: runningStartup.hardwareAcceleration,
+        ...(metrics.previousVersion ? { previous_version: metrics.previousVersion } : {}),
+      });
+    }
   });
   if (first) firstProjects.set(createdWindow.webContents.id, first);
   memories.set(createdWindow.webContents.id, { settings: new Map(), projectRoot: null });
@@ -777,6 +832,7 @@ app.whenReady().then(() => {
   serveMedia();
   restoreWindows();
   void tidySquirrelFolders();
+  metrics.start();
   started = true;
 });
 app.on('before-quit', () => {
@@ -806,6 +862,7 @@ app.on('activate', () => { if (started && BrowserWindow.getAllWindows().length =
 app.on('quit', () => {
   log('info', 'Glist Studio quit');
   flushLog();
+  metrics.save();
 });
 
 app.on('second-instance', () => {

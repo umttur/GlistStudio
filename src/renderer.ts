@@ -30,9 +30,10 @@ import { baseName, isWithin, joinPath, pathUri, uriPath } from './paths';
 import { isLinux, isMac, primaryKey, reformatShortcut, shortcutLabel } from './shortcuts';
 import { dressSelects } from './select-menu';
 import { setUpStarPrompt } from './star-prompt';
+import { setUpMetricsChoice } from './metrics-choice';
 import { setUpGlistInstaller } from './glist-installer';
 import { TargetPicker } from './targets';
-import { canUpdate, checkForUpdates, setUpUpdates } from './updates';
+import { canUpdate, checkForUpdates, setUpUpdates, updateSettings } from './updates';
 import { GitClient } from './git-client';
 import { branchName, CommitView } from './git-commit-view';
 import { showMenu, type MenuEntry } from './context-menu';
@@ -59,7 +60,7 @@ import { StudioTerminal } from './terminal';
 import { PathSettings } from './path-settings';
 import { EnvironmentSettings } from './environment-settings';
 import { RunArguments } from './run-arguments';
-import { terminalTheme } from './themes';
+import { builtInThemes, terminalTheme } from './themes';
 import { isLanguage, languages } from './languages';
 import { choiceDialog, confirmDialog } from './confirm-dialog';
 import { lineChanges, mapLine } from './line-diff';
@@ -4643,3 +4644,26 @@ configureMenus();
 updateButtons();
 // Styled, themed and in its language: the page can show (index.html hides it until now).
 document.documentElement.classList.add('ready');
+
+// Usage data, once the answer is yes (metrics-choice.ts): how long this window
+// took to be ready, and which of the settings that change how it works it has.
+void setUpMetricsChoice({
+  dialog: element<HTMLDialogElement>('#metrics-dialog'),
+  settings: element<HTMLElement>('#metrics-settings'),
+  share: element<HTMLInputElement>('#metrics-share'),
+});
+const tellWindowReady = (): void => {
+  const theme = getActiveTheme();
+  void window.glistAPI.trackMetric('window_ready', {
+    ready_ms: Math.round(performance.now()),
+    language: getLanguage(),
+    theme: builtInThemes.some((builtIn) => builtIn.id === theme.id) ? theme.id : 'custom',
+    theme_kind: theme.kind,
+    zoom: zoomPercentage,
+    git: git.enabled,
+    code_style: codeStyleMode(),
+    format_on_save: formatOnSave(),
+    ...updateSettings(),
+  }).catch((): undefined => undefined);
+};
+tellWindowReady();

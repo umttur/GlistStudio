@@ -1339,7 +1339,8 @@ html[data-kind="light"] .monaco-editor { --blame-bar: 0.62 0.13; --blame-lift: 0
 .about-copy { margin-top: 20px; }
 
 /* The word asking for a star on GitHub, its button with a star. */
-.star-text { margin: 10px 0 0; color: var(--ui-fg); font-size: 13px; line-height: 1.5; }
+.star-text, .metrics-text { margin: 10px 0 0; color: var(--ui-fg); font-size: 13px; line-height: 1.5; }
+.metrics-dialog { max-width: 520px; }
 .star-dialog #star-open { gap: 6px; }
 .star-dialog #star-open svg.icon { width: 14px; height: 14px; }
 
