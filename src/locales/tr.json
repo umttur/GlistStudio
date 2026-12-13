@@ -86,6 +86,8 @@
     "agentFromSystem": "Bu bilgisayarda kurulu",
     "agentInstallYourself": "Kurulu değil. Kendi yükleyicisi aracılığıyla tüm bilgisayar için kurulur.",
     "agentsHint": "Açık projede, Ajan sekmesinde çalışan kodlama asistanlarıdır. İstediklerinizi etkinleştirin. Kurulu olmayan bir ajan buradan kurulabilir: Sadece Glist klasörüne kurulur ve bilgisayarda başka hiçbir şeyi değiştirmez.",
+    "agentTools": "Ajanlara Glist Engine'in araçlarını ver",
+    "agentToolsHint": "Claude Code, Codex ve Gemini CLI'ın motorun sınıflarına, örneklerine ve eklentilerine bakmasını, projeyi okumasını ve hatalarını görmek için derlemesini sağlayan bir MCP sunucusu. Bir ajan başladığında geçerli olur.",
     "terminalExited": "Terminal şu kodla sonlandı:",
     "terminalRestartHint": "Yenisini başlatmak için herhangi bir tuşa basın.",
     "initialOutput": "Glist Studio hazır. Başlamak için bir proje açın.",

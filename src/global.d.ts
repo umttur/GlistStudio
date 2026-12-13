@@ -882,6 +882,8 @@ interface Window {
     runInBrowser(): Promise<GlistWebRun>;
     // Emscripten into Glist Studio's folder, its output in the Output panel.
     installEmscripten(): Promise<GlistProcessResult>;
+    // Whether agents the Agent tab starts get Glist Engine's tools (agent-tools.ts); what is set now.
+    setAgentTools(on: boolean): Promise<boolean>;
     // The build's targets, configuring once if the build folder does not describe them yet.
     listTargets(): Promise<GlistTarget[]>;
     // The target Build, Run and Debug use; null for the app, built with everything.

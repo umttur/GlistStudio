@@ -4061,6 +4061,15 @@ debugStepButtons[0].addEventListener('click', () => debug.stepOver());
 debugStepButtons[1].addEventListener('click', () => debug.stepInto());
 debugStepButtons[2].addEventListener('click', () => debug.stepOut());
 element<HTMLButtonElement>('#close-output').addEventListener('click', () => setOutputVisible(false));
+// Settings > Agents: Glist Engine's tools for agents (agent-tools.ts), on unless turned off.
+const agentToolsInput = element<HTMLInputElement>('#agent-tools');
+agentToolsInput.checked = ((): boolean => { try { return window.localStorage.getItem('glist-studio-agent-tools') !== 'off'; } catch { return true; } })();
+void window.glistAPI.setAgentTools(agentToolsInput.checked);
+agentToolsInput.addEventListener('change', () => {
+  try { window.localStorage.setItem('glist-studio-agent-tools', agentToolsInput.checked ? 'on' : 'off'); } catch { /* Storage may be unavailable. */ }
+  void window.glistAPI.setAgentTools(agentToolsInput.checked);
+});
+
 const agentSettings = new AgentSettings(
   { options: element<HTMLElement>('#agent-options'), error: element<HTMLElement>('#agent-error') },
   showAgents,

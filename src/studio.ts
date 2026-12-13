@@ -4,7 +4,9 @@ import { existsSync, promises as fs, readFileSync, realpathSync, watch, type Dir
 import { availableParallelism, homedir, release, type, userInfo } from 'node:os';
 import path from 'node:path';
 import type { IPty } from 'node-pty';
-import { agentLaunch, findAgents, installAgent, isAgentId, type AgentPlaces, type AgentStatus } from './agents';
+import { agentLaunch, findAgents, installAgent, isAgentId, nodeFor, type AgentId, type AgentLaunch, type AgentPlaces, type AgentStatus } from './agents';
+import { log } from './log';
+import { agentToolChange, installServer } from './agent-tools';
 import type { Handlers } from './api';
 import { findDebugAdapter } from './debug-adapters';
 import { debuggerRelease, installDebugger, installedDebugger, removeDebugger } from './debugger-download';
@@ -1682,6 +1684,45 @@ const installerProgram = async (): Promise<{ file: string; args: string[] }> => 
     : { file: '/bin/bash', args: [script] };
 };
 
+// Glist Engine's tools for an agent (agent-tools.ts), on unless Settings turns
+// them off: the server kept in Glist Studio's folder, run with the agents' Node,
+// told where the project, the engine and the plugins are and how builds are made.
+let agentTools = true;
+const setAgentTools = (on: unknown): boolean => { agentTools = on !== false; return agentTools; };
+const glistTools = async (agent: AgentId, launch: AgentLaunch, env: NodeJS.ProcessEnv): Promise<string[]> => {
+  try {
+    const script = await installServer(path.join(path.dirname(host.templateRoot), 'mcp', 'glist-mcp.js'), studioHome());
+    const node = nodeFor(agentPlaces(env));
+    if (!script || !node) return [];
+    const projectRoot = activeProjectRoot ?? projectsDirectory();
+    const workspace = findAncestorWith(projectRoot, path.join('GlistEngine', 'engine')) ?? path.dirname(projectsDirectory());
+    const toolchain = resolveToolchain(projectRoot);
+    const server = {
+      command: node,
+      args: [script],
+      env: {
+        GLIST_PROJECT: projectRoot,
+        GLIST_ENGINE: path.join(workspace, 'GlistEngine'),
+        GLIST_PLUGINS: path.join(workspace, 'glistplugins'),
+        GLIST_CMAKE: toolchain.cmake,
+        ...(toolchain.generator ? { GLIST_GENERATOR: toolchain.generator } : {}),
+      },
+    };
+    const settingsHome = agent === 'gemini' ? launch.env?.GEMINI_CLI_HOME : undefined;
+    const geminiSettings = settingsHome ? await fs.readFile(path.join(settingsHome, '.gemini', 'settings.json'), 'utf8').catch((): undefined => undefined) : undefined;
+    const change = agentToolChange(agent, server, studioHome(), settingsHome, geminiSettings);
+    if (!change) return [];
+    if (change.file) {
+      await fs.mkdir(path.dirname(change.file.path), { recursive: true });
+      await fs.writeFile(change.file.path, change.file.text, 'utf8');
+    }
+    return change.args;
+  } catch (error) {
+    log('warn', `Glist Engine's tools were not given to ${agent}: ${error instanceof Error ? error.message : String(error)}`);
+    return [];
+  }
+};
+
 const startTerminal = async (
   session: unknown, columns: number, rows: number, requestedDirectory?: unknown, agent?: unknown, shell?: unknown,
 ): Promise<ProcessResult> => {
@@ -1708,6 +1749,7 @@ const startTerminal = async (
     program = { file: launch.file, args: launch.args };
     Object.assign(env, launch.env);
     env.PATH = [...launch.pathPrefix, env.PATH ?? ''].join(path.delimiter);
+    if (agentTools && isAgentId(agent)) program = { ...program, args: [...program.args, ...await glistTools(agent, launch, env)] };
   }
   if (name === 'install') {
     try { program = await installerProgram(); } catch (error) {
@@ -1980,6 +2022,7 @@ export const studio: Handlers = {
   installProfiler,
   runInBrowser,
   installEmscripten,
+  setAgentTools,
   listTargets,
   setTarget,
   stopProject: stopProcesses,
