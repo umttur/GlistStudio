@@ -52,6 +52,15 @@ await e2e({
   await field('Name').fill('start');
   await t.eventually('fixed, written again', status, (text) => /^Saved, and MainLayout\.h written\./.test(text));
 
+  // A class named as a header written by hand: that header is left, and why.
+  const canvas = path.join(t.project('GuiApp'), 'src', 'gCanvas.h');
+  const byHand = fs.readFileSync(canvas, 'utf8');
+  await page.locator(`${view} .gui-class`).fill('gCanvas');
+  await t.eventually('a header written by hand said so', status, (text) => /gCanvas\.h is not written/.test(text));
+  t.check('and left as it was', fs.readFileSync(canvas, 'utf8') === byHand);
+  await page.locator(`${view} .gui-class`).fill('MainLayout');
+  await t.eventually('named back, written again', status, (text) => /^Saved, and MainLayout\.h written\./.test(text));
+
   // Delete removes what is chosen.
   await page.locator(`${view} .gui-frame .gui-listbox`).click();
   await page.keyboard.press('Delete');

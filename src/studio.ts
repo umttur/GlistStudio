@@ -1422,11 +1422,21 @@ const listFiles = async (dependencies: unknown): Promise<GlistFoundFile[]> =>
 
 // Files of the project, the engine and the plugins it names; other files in the
 // Glist folder, such as zbin's, stay read-only.
-const writeProjectFile = async (filePath: string, contents: string): Promise<boolean> => {
+// With a mark, a file already there is replaced only when it begins with it:
+// what the studio makes (the GUI designer's header) never takes the place of a
+// file written by hand. False then, with nothing written.
+const writeProjectFile = async (filePath: string, contents: string, mark?: string): Promise<boolean> => {
   // A file deleted behind the editor's back is written again, into a folder that still exists.
   const target = existsSync(filePath)
     ? await assertEditablePath(filePath)
     : path.join(await assertEditablePath(path.dirname(path.resolve(filePath))), path.basename(filePath));
+  if (mark) {
+    const current = await fs.readFile(target, 'utf8').catch((error: NodeJS.ErrnoException): null => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (current !== null && !current.startsWith(mark)) return false;
+  }
   await fs.writeFile(target, contents, 'utf8');
   return true;
 };

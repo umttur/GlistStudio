@@ -521,6 +521,7 @@
     "guiUsageCopied": "Le code qui l'utilise dans un canevas est dans le presse-papiers.",
     "guiSaved": "Enregistré, et {header} écrit.",
     "guiProblem": "Enregistré, mais l'en-tête n'est pas écrit: {problem}.",
+    "guiHeaderKept": "Enregistré, mais {header} n'est pas écrit: un fichier de ce nom existe déjà, et il ne vient pas du concepteur. Donnez un autre nom à la classe, ou déplacez ce fichier.",
     "guiSaveFailed": "Impossible d'enregistrer",
     "guiNotDesign": "Ce fichier n'est pas une interface conçue",
     "guiPalette": "Contrôles",

@@ -521,6 +521,7 @@
     "guiUsageCopied": "Onu bir tuvalde kullanan kod panoya kopyalandı.",
     "guiSaved": "Kaydedildi ve {header} yazıldı.",
     "guiProblem": "Kaydedildi ama başlık dosyası yazılmadı: {problem}.",
+    "guiHeaderKept": "Kaydedildi ama {header} yazılmadı: bu adda bir dosya zaten var ve onu tasarımcı oluşturmadı. Sınıfa başka bir ad verin ya da o dosyayı taşıyın.",
     "guiSaveFailed": "Kaydedilemedi",
     "guiNotDesign": "Bu dosya bir arayüz tasarımı değil",
     "guiPalette": "Denetimler",

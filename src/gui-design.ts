@@ -214,6 +214,10 @@ const sizerSetup = (grid: GuiSizer): string[] => {
   return lines;
 };
 
+// How every header made here begins: a file of the header's name that begins
+// otherwise was written by hand, and is never replaced.
+export const designHeaderMark = '// Made by Glist Studio\'s GUI designer';
+
 // The C++ class that builds the design: a header of its own, written whole on every save.
 export const designHeader = (design: GuiDesign, source: string): string => {
   const all = items(design.root);
@@ -223,7 +227,7 @@ export const designHeader = (design: GuiDesign, source: string): string => {
   const guard = `${design.className.toUpperCase()}_H_`;
   const member = (type: string, name: string): string => `\t${type} ${name};`;
   return [
-    `// Made by Glist Studio's GUI designer from ${source}: open that to change it,`,
+    `${designHeaderMark} from ${source}: open that to change it,`,
     '// since what is written here by hand goes when it is saved again.',
     '//',
     '// In the canvas: #include this header, keep one as a member, call its',

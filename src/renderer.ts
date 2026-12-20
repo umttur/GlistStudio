@@ -69,6 +69,7 @@ import { choiceDialog, confirmDialog } from './confirm-dialog';
 import { lineChanges, mapLine } from './line-diff';
 import { applyLanguage, getLanguage, percent, t, type TranslationKey } from './localization';
 import { renderImagePage, type ImagePage } from './image-page';
+import { designHeaderMark } from './gui-design';
 import { renderGuiDesigner, type GuiDesignerPage } from './gui-designer-page';
 import { imageType } from './images';
 import { renderDatabasePage, type DatabasePage } from './database-page';
@@ -1995,12 +1996,12 @@ const openGuiDesign = (filePath: string): void => {
       save: async (design, className, header) => {
         await window.glistAPI.writeFile(tab.path, design);
         const headerFile = `${className}.h`;
-        if (header !== null) {
-          const folder = tab.path.slice(0, tab.path.length - baseName(tab.path).length - 1);
-          await window.glistAPI.writeFile(joinPath(folder, headerFile), header);
-          void loadProjectTree();
-        }
-        return headerFile;
+        if (header === null) return { header: headerFile, kept: false };
+        const folder = tab.path.slice(0, tab.path.length - baseName(tab.path).length - 1);
+        // Only over a header the designer made: one written by hand stays.
+        const written = await window.glistAPI.writeFile(joinPath(folder, headerFile), header, designHeaderMark);
+        if (written) void loadProjectTree();
+        return { header: headerFile, kept: !written };
       },
     },
     version: 0,

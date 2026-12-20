@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  designHeader, designProblems, freeName, items, newDesign, parseDesign, resize, serializeDesign, sizer, usageCode,
+  designHeader, designHeaderMark, designProblems, freeName, items, newDesign, parseDesign, resize, serializeDesign, sizer, usageCode,
 } from '../src/gui-design.ts';
 
 // GUI designs: a grid resized with what fitted kept, names checked, a file read
@@ -71,6 +71,7 @@ const full = newDesign('MainLayout');
     { kind: 'listbox', name: 'saves', title: 'Saves', items: ['One'] },
   ];
   const header = designHeader(full, 'MainLayout.glistui');
+  assert.ok(header.startsWith(designHeaderMark), 'begins with the mark the designer knows its own headers by');
   const body = header.slice(header.indexOf('void setup'));
   const order = (...needles) => needles.map((needle) => body.indexOf(needle));
   const isRising = (positions) => positions.every((position, index) => position >= 0 && (index === 0 || position > positions[index - 1]));

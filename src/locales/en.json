@@ -521,6 +521,7 @@
     "guiUsageCopied": "The code that uses it in a canvas is on the clipboard.",
     "guiSaved": "Saved, and {header} written.",
     "guiProblem": "Saved, but the header is not written: {problem}.",
+    "guiHeaderKept": "Saved, but {header} is not written: a file with that name is already there, and the designer did not make it. Give the class another name, or move that file.",
     "guiSaveFailed": "Could not save",
     "guiNotDesign": "This file is not a GUI design",
     "guiPalette": "Controls",

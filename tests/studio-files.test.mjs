@@ -40,6 +40,13 @@ try {
   rmSync(at('glistplugins/gipDemo/src/gipDemo.h'));
   await studio.writeFile(at('glistplugins/gipDemo/src/gipDemo.h'), '// demo, again\n');
   assert.equal(readFileSync(at('glistplugins/gipDemo/src/gipDemo.h'), 'utf8'), '// demo, again\n');
+  // With a mark, a new file is written and one that begins with it replaced; one written by hand is left.
+  const marked = at('myglistapps/App/src/Marked.h');
+  assert.equal(await studio.writeFile(marked, '// made here\nfirst\n', '// made here'), true);
+  assert.equal(await studio.writeFile(marked, '// made here\nsecond\n', '// made here'), true);
+  assert.equal(readFileSync(marked, 'utf8'), '// made here\nsecond\n');
+  assert.equal(await studio.writeFile(at('myglistapps/App/src/main.cpp'), '// made here\n', '// made here'), false);
+  assert.equal(readFileSync(at('myglistapps/App/src/main.cpp'), 'utf8'), 'int main() { return 0; }\n');
 
   // Not a plugin the project names, the tools, a link out of a plugin, or the plugin folder itself.
   await assert.rejects(studio.writeFile(at('glistplugins/gipOther/src/gipOther.h'), 'x'));

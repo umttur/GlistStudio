@@ -17,8 +17,9 @@ export interface GuiDesignerPage {
   name: string;
   text?: string;
   error?: string;
-  // Writes the design, and the header beside it when there is one: the header's file name.
-  save(design: string, className: string, header: string | null): Promise<string>;
+  // Writes the design, and the header beside it when there is one: the header's
+  // file name, and whether a file of that name written by hand was kept instead.
+  save(design: string, className: string, header: string | null): Promise<{ header: string; kept: boolean }>;
 }
 
 const kinds: Array<ControlKind | 'sizer'> = ['button', 'text', 'textbox', 'checkbox', 'slider', 'switch', 'progress', 'numberbox', 'listbox', 'radio', 'sizer'];
@@ -96,10 +97,11 @@ export const renderGuiDesigner = (target: HTMLElement, page: GuiDesignerPage): {
     unsaved = false;
     const problems = designProblems(design);
     try {
-      const header = await page.save(serializeDesign(design), design.className, problems.length ? null : designHeader(design, page.name));
+      const { header, kept } = await page.save(serializeDesign(design), design.className, problems.length ? null : designHeader(design, page.name));
       if (disposed) return;
-      status.classList.toggle('error', problems.length > 0);
-      status.textContent = problems.length ? t('guiProblem').replace('{problem}', problems[0]) : t('guiSaved').replace('{header}', header);
+      status.classList.toggle('error', problems.length > 0 || kept);
+      status.textContent = problems.length ? t('guiProblem').replace('{problem}', problems[0])
+        : t(kept ? 'guiHeaderKept' : 'guiSaved').replace('{header}', header);
     } catch (error) {
       unsaved = true;
       if (!disposed) {

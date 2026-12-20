@@ -872,7 +872,8 @@ interface Window {
     // The window closes, or as the last one, stays without a project.
     closeProject(): Promise<void>;
     getPlatform(): Promise<string>;
-    writeFile(filePath: string, contents: string): Promise<boolean>;
+    // With a mark, a file already there is replaced only when it begins with it; false when it was left.
+    writeFile(filePath: string, contents: string, mark?: string): Promise<boolean>;
     // Clean deletes _build first, CMake's cache with it.
     buildProject(clean?: boolean): Promise<GlistProcessResult>;
     runProject(): Promise<GlistProcessResult>;
