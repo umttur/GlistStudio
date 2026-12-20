@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { codeStyleFor, parseStyle } from '../src/code-style.ts';
@@ -147,6 +147,30 @@ try {
   await assert.rejects(studio.createFile(at('glistplugins/gipOther/src'), 'x.h'));
   await assert.rejects(studio.moveEntry(at('glistplugins/gipOther/src/gipOther.h'), at('glistplugins/gipDemo/src')));
   await assert.rejects(studio.deleteEntry(at('zbin/include/tool.h')));
+
+  // Run in Browser: what a web build starts gets Emscripten's environment, without the
+  // options the studio gives clang for colors. Emscripten builds its own libraries with
+  // -Werror, assembly among them, where clang says those options are unused. A stand-in
+  // for CMake, found on the PATH Emscripten's environment begins, writes down what it gets.
+  if (process.platform !== 'win32') {
+    write('emsdk/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake', '');
+    write('emsdk/.emscripten', '');
+    write('glistplugins/gipWebGL/CMakeLists.txt', '');
+    write('emsdk/node/1/bin/cmake', `#!/bin/sh\nenv > "${at('web-environment')}"\nexit 1\n`);
+    chmodSync(at('emsdk/node/1/bin/cmake'), 0o755);
+    const before = { EMSDK: process.env.EMSDK, CCC_OVERRIDE_OPTIONS: process.env.CCC_OVERRIDE_OPTIONS };
+    process.env.EMSDK = at('emsdk');
+    delete process.env.CCC_OVERRIDE_OPTIONS;
+    try {
+      assert.equal((await studio.runInBrowser()).success, false, 'the stand-in configures nothing');
+      const environment = readFileSync(at('web-environment'), 'utf8');
+      assert.match(environment, new RegExp(`^EMSDK=${at('emsdk')}$`, 'm'));
+      assert.match(environment, /^CMAKE_COLOR_DIAGNOSTICS=ON$/m, 'colors by CMake, on the project\'s own compiles');
+      assert.doesNotMatch(environment, /^CCC_OVERRIDE_OPTIONS=/m);
+    } finally {
+      Object.entries(before).forEach(([name, value]) => { if (value === undefined) delete process.env[name]; else process.env[name] = value; });
+    }
+  }
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

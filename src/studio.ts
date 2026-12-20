@@ -626,7 +626,11 @@ const runBuildCommand = (
       ...base, CLICOLOR_FORCE: '1', CMAKE_COLOR_DIAGNOSTICS: 'ON', ...toolLanguage(language, base),
       // Clang's own: colors into a pipe too, as escape codes rather than through
       // the Windows console, which the Output panel never sees. '#' keeps it quiet.
-      CCC_OVERRIDE_OPTIONS: ['#', '+-fcolor-diagnostics', '+-fansi-escape-codes', base.CCC_OVERRIDE_OPTIONS].filter(Boolean).join(' '),
+      // Not for Emscripten, which builds its own libraries with -Werror, assembly
+      // among them, where clang says the options are unused: CMake's colors do there.
+      ...(toolchain.environment?.EMSDK ? {} : {
+        CCC_OVERRIDE_OPTIONS: ['#', '+-fcolor-diagnostics', '+-fansi-escape-codes', base.CCC_OVERRIDE_OPTIONS].filter(Boolean).join(' '),
+      }),
     }))(processEnvironment(toolchain)),
     windowsHide: true,
     detached: ownProcessGroup,
