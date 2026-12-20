@@ -1,11 +1,11 @@
-import { accessSync, constants, existsSync, promises as fs, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, promises as fs, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { app, shell } from 'electron';
 import { log } from './log';
 import { studioHome } from './studio';
 import {
-  assetFor, download, heldBack, installMacApp, isNewer, keptAppImage, newerRelease, releaseAt, releases, replaceAppImage,
-  rollBackSquirrel, rollbackChoices as choicesFrom, runWindowsSetup, squirrelPrefers, squirrelVersion, stageKeptMacApp, stageMacApp, type Release,
+  appImagesLeftBeside, assetFor, download, heldBack, installMacApp, isNewer, keptAppImage, newerRelease, releaseAt, releases, replaceAppImage,
+  rollBackSquirrel, rollbackChoices as choicesFrom, runWindowsSetup, squirrelPrefers, squirrelVersion, stagedAppImage, stageKeptMacApp, stageMacApp, type Release,
 } from './update-release';
 
 // Glist Studio updating itself from its published GitHub releases. A newer
@@ -83,8 +83,8 @@ const listing = (folder: string): string[] => { try { return readdirSync(folder)
 const byVersion = (left: string, right: string): number => (isNewer(left, right) ? -1 : isNewer(right, left) ? 1 : 0);
 
 // The versions this computer has kept, newest first: a Mac's kept apps and
-// downloaded disk images, the AppImages renamed aside, or the app-<version>
-// folders Squirrel keeps.
+// downloaded disk images, the AppImages kept, or the app-<version> folders
+// Squirrel keeps.
 const keptVersions = (place: Place | null): string[] => {
   if (!place) return [];
   if (place.kind === 'mac') {
@@ -92,9 +92,7 @@ const keptVersions = (place: Place | null): string[] => {
       || listing(path.join(updatesFolder(), version)).some((name) => name.endsWith('.dmg'))).sort(byVersion);
   }
   if (place.kind === 'appimage') {
-    const prefix = `.${path.basename(place.file)}.`;
-    return listing(path.dirname(place.file)).filter((name) => name.startsWith(prefix) && name !== `${prefix}update`)
-      .map((name) => name.slice(prefix.length)).sort(byVersion);
+    return listing(updatesFolder()).filter((version) => existsSync(keptAppImage(updatesFolder(), version))).sort(byVersion);
   }
   // Not the folder this copy runs from, whatever name Squirrel gave it.
   const running = path.basename(path.dirname(process.execPath));
@@ -108,10 +106,6 @@ const prune = async (keep: string[] = []): Promise<void> => {
   if (place?.kind === 'windows') {
     await Promise.all(listing(place.root).filter((name) => name.startsWith('rolled-back-'))
       .map((name) => fs.rm(path.join(place.root, name), { recursive: true, force: true }).catch((): undefined => undefined)));
-  }
-  if (place?.kind === 'appimage') {
-    const versions = keptVersions(place).filter((version) => !keep.includes(version));
-    await Promise.all(versions.slice(2).map((version) => fs.rm(keptAppImage(place.file, version), { force: true })));
   }
   const folders = listing(updatesFolder()).filter((name) => name !== 'held.json' && !keep.includes(name)).sort(byVersion);
   await Promise.all(folders.slice(2).map((name) => fs.rm(path.join(updatesFolder(), name), { recursive: true, force: true })));
@@ -142,13 +136,22 @@ const stage = async (version: string, place: Place, rollback: boolean, release: 
     return { version, rollback, install: (relaunch) => { if (relaunch) { after(); runWindowsSetup(setup); } } };
   }
   if (place.kind === 'appimage') {
-    // Beside the running AppImage, on the same disk, so installing is one rename.
-    const next = path.join(path.dirname(place.file), `.${path.basename(place.file)}.update`);
-    if (kept.includes(version)) await fs.copyFile(keptAppImage(place.file, version), next);
+    const next = stagedAppImage(updatesFolder(), version);
+    await fs.mkdir(path.dirname(next), { recursive: true });
+    if (kept.includes(version)) await fs.copyFile(keptAppImage(updatesFolder(), version), next);
     else if (asset) await download(asset, next);
     else throw new Error(`No AppImage for this computer in ${version}`);
     await fs.chmod(next, 0o755);
-    return { version, rollback, install: (relaunch) => { after(); replaceAppImage(next, place.file, relaunch, keptAppImage(place.file, current)); } };
+    return {
+      version,
+      rollback,
+      install: (relaunch) => {
+        after();
+        replaceAppImage(next, place.file, relaunch, keptAppImage(updatesFolder(), current));
+        // Its folder, left empty unless the version is also kept, would count among those prune keeps.
+        try { rmdirSync(path.dirname(next)); } catch { /* It holds the kept one. */ }
+      },
+    };
   }
   const folder = path.join(updatesFolder(), version);
   await fs.mkdir(folder, { recursive: true });
@@ -249,6 +252,15 @@ export const tidySquirrelFolders = async (): Promise<void> => {
   await Promise.all(listing(place.root)
     .filter((name) => /^app-\d/.test(name) && name !== running && squirrelPrefers(name, running) && isNewer(current, squirrelVersion(name)))
     .map((name) => fs.rename(path.join(place.root, name), path.join(place.root, `rolled-back-${name.replace(/^app-/, '')}`)).catch((): undefined => undefined)));
+};
+
+// Linux: the versions and updates the updater before this one kept beside the
+// AppImage are removed, which AppImage launchers listed as more Glist Studios
+// and which, started from there, updated themselves into more. On each start.
+export const tidyAppImageCopies = async (): Promise<void> => {
+  const place = app.isPackaged ? placeToInstall() : null;
+  if (place?.kind !== 'appimage') return;
+  await Promise.all(appImagesLeftBeside(place.file).map((file) => fs.rm(file, { force: true }).catch((): undefined => undefined)));
 };
 
 // Update Again: the hold let go of, and a check at once.

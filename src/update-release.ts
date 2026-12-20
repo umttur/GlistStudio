@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream, promises as fs, renameSync } from 'node:fs';
+import { copyFileSync, createReadStream, createWriteStream, mkdirSync, promises as fs, readdirSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
@@ -283,20 +283,62 @@ export const runWindowsSetup = (setup: string): void => {
   spawn(setup, [], { detached: true, stdio: 'ignore' }).unref();
 };
 
-// The new AppImage was downloaded beside the running one, so one rename puts it
-// in place; the running one keeps working from the file it already opened. The
-// old one is renamed aside first when asked, beside it, to roll back to.
-export const replaceAppImage = (staged: string, target: string, relaunch: boolean, keep = ''): void => {
-  if (keep) {
-    try { renameSync(target, keep); } catch { /* Then it is not kept. */ }
+// A file moved, by one rename where it can be: to another disk it is copied
+// beside where it goes first, so that it too arrives with one rename.
+const moveFile = (from: string, to: string): void => {
+  try {
+    renameSync(from, to);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error;
+    const part = `${to}.part`;
+    try {
+      copyFileSync(from, part);
+      renameSync(part, to);
+    } catch (failure) {
+      rmSync(part, { force: true });
+      throw failure;
+    }
+    rmSync(from, { force: true });
   }
-  renameSync(staged, target);
+};
+
+// The new AppImage takes the running one's place, which keeps working from the
+// file it already opened. The old one is moved to where it is kept first when
+// asked, to roll back to, and goes back should the new one not arrive.
+export const replaceAppImage = (staged: string, target: string, relaunch: boolean, keep = ''): void => {
+  let kept = false;
+  if (keep) {
+    try {
+      mkdirSync(path.dirname(keep), { recursive: true });
+      moveFile(target, keep);
+      kept = true;
+    } catch { /* Then it is not kept. */ }
+  }
+  try {
+    moveFile(staged, target);
+  } catch (error) {
+    if (kept) moveFile(keep, target);
+    throw error;
+  }
   if (relaunch) spawn(target, [], { detached: true, stdio: 'ignore' }).unref();
 };
 
-// The AppImages kept beside the running one, by version: .<name>.<version>.
-export const keptAppImage = (target: string, version: string): string =>
-  path.join(path.dirname(target), `.${path.basename(target)}.${version}`);
+// Where the AppImage of a version is kept, and where one made ready waits to
+// be installed: in Glist Studio's own folder, by version. Never beside the
+// running AppImage, where AppImageLauncher and its like list every AppImage
+// they find, hidden or not, as another Glist Studio.
+export const keptAppImage = (updates: string, version: string): string => path.join(updates, version, 'Glist-Studio.AppImage');
+export const stagedAppImage = (updates: string, version: string): string => `${keptAppImage(updates, version)}.update`;
+
+// What the updater before this one left beside an AppImage: the versions it
+// kept, as .<name>.<version>, and an update made ready, as .<name>.update.
+export const appImagesLeftBeside = (target: string): string[] => {
+  const prefix = `.${path.basename(target)}.`;
+  let names: string[] = [];
+  try { names = readdirSync(path.dirname(target)); } catch { /* Nothing to find. */ }
+  return names.filter((name) => name.startsWith(prefix) && /^(update(\.part)?$|\d)/.test(name.slice(prefix.length)))
+    .map((name) => path.join(path.dirname(target), name));
+};
 
 // Squirrel compares the prerelease parts of two versions as text, so a folder
 // app-0.0.9-dev6 came after app-0.0.9-dev16 and an update started the version

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  assetFor, download, feedTags, heldBack, installMacApp, isNewer, keptAppImage, latestTag, newerRelease, releaseAt, releases, replaceAppImage,
-  rollbackChoices, squirrelPackageVersion, squirrelPrefers, squirrelVersion, stageKeptMacApp, stageMacApp,
+  appImagesLeftBeside, assetFor, download, feedTags, heldBack, installMacApp, isNewer, keptAppImage, latestTag, newerRelease, releaseAt, releases, replaceAppImage,
+  rollbackChoices, squirrelPackageVersion, squirrelPrefers, squirrelVersion, stagedAppImage, stageKeptMacApp, stageMacApp,
 } from '../src/update-release.ts';
 
 // Updating from GitHub releases, against a local server that answers as
@@ -163,19 +163,37 @@ try {
   await assert.rejects(download(unchecked, path.join(root, 'unchecked.exe')), /has no checksum/);
   assert.equal(existsSync(path.join(root, 'unchecked.exe')), false);
 
-  // A new AppImage takes the running one's place with one rename.
-  const appImage = path.join(root, 'Glist-Studio.AppImage');
+  // A new AppImage, made ready in the studio's own folder, takes the running one's place.
+  const appImage = path.join(root, 'apps', 'Glist-Studio.AppImage');
+  const updates = path.join(root, 'updates');
+  const ready = (version, text) => {
+    mkdirSync(path.dirname(stagedAppImage(updates, version)), { recursive: true });
+    writeFileSync(stagedAppImage(updates, version), text);
+    return stagedAppImage(updates, version);
+  };
+  mkdirSync(path.dirname(appImage));
   writeFileSync(appImage, 'old');
-  writeFileSync(`${appImage}.update`, 'new');
-  replaceAppImage(`${appImage}.update`, appImage, false);
+  replaceAppImage(ready('0.0.2', 'new'), appImage, false);
   assert.equal(readFileSync(appImage, 'utf8'), 'new');
-  assert.equal(existsSync(`${appImage}.update`), false);
-  // Asked to, the one it replaces is kept beside it, to go back to.
-  writeFileSync(`${appImage}.update`, 'newer');
-  replaceAppImage(`${appImage}.update`, appImage, false, keptAppImage(appImage, '0.0.2'));
+  assert.equal(existsSync(stagedAppImage(updates, '0.0.2')), false);
+  // Asked to, the one it replaces is kept in that folder, by its version, to go back to: never beside the app,
+  // where AppImage launchers would list it as another Glist Studio.
+  replaceAppImage(ready('0.0.3', 'newer'), appImage, false, keptAppImage(updates, '0.0.2'));
   assert.equal(readFileSync(appImage, 'utf8'), 'newer');
-  assert.equal(keptAppImage(appImage, '0.0.2'), path.join(root, '.Glist-Studio.AppImage.0.0.2'));
-  assert.equal(readFileSync(keptAppImage(appImage, '0.0.2'), 'utf8'), 'new');
+  assert.equal(keptAppImage(updates, '0.0.2'), path.join(updates, '0.0.2', 'Glist-Studio.AppImage'));
+  assert.equal(readFileSync(keptAppImage(updates, '0.0.2'), 'utf8'), 'new');
+  assert.deepEqual(readdirSync(path.dirname(appImage)), ['Glist-Studio.AppImage'], 'nothing else beside the app');
+  // The new one not there: the old one goes back where it was.
+  assert.throws(() => replaceAppImage(stagedAppImage(updates, '0.0.9'), appImage, false, keptAppImage(updates, '0.0.3')));
+  assert.equal(readFileSync(appImage, 'utf8'), 'newer');
+  assert.equal(existsSync(keptAppImage(updates, '0.0.3')), false);
+  // What the updater before this one left beside the app, to remove: the versions it kept and an update made ready, nothing else.
+  const beside = [
+    '.Glist-Studio.AppImage.0.0.1', '.Glist-Studio.AppImage.26.1.0-dev.46', '.Glist-Studio.AppImage.update', '.Glist-Studio.AppImage.update.part',
+  ];
+  [...beside, '.Glist-Studio.AppImage.home', 'Glist-Studio.AppImage.0.0.1', '.Other.AppImage.0.0.1', '..Glist-Studio.AppImage.0.0.1.0.0.1']
+    .forEach((name) => writeFileSync(path.join(path.dirname(appImage), name), ''));
+  assert.deepEqual(appImagesLeftBeside(appImage).map((file) => path.basename(file)).sort(), beside);
 
   if (process.platform === 'darwin') {
     // A disk image as the release workflow makes one: the app at its top.

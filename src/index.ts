@@ -15,7 +15,7 @@ import { grantMedia, registerMediaScheme, releaseMedia, serveMedia } from './med
 import type { MediaSource } from './media';
 import {
   checkForUpdates, installOnQuit, installUpdate, openUpdatePage, releaseHold, restartingToUpdate, rollBack, rollbackChoices, setUpdateListener,
-  source, tidySquirrelFolders, updateState,
+  source, tidyAppImageCopies, tidySquirrelFolders, updateState,
 } from './updater';
 import { githubCommitPage } from './repository-head';
 import { errorKind, setMetricsSink, track, type MetricProperties } from './metrics';
@@ -832,6 +832,7 @@ app.whenReady().then(() => {
   serveMedia();
   restoreWindows();
   void tidySquirrelFolders();
+  void tidyAppImageCopies();
   metrics.start();
   started = true;
 });
