@@ -435,6 +435,17 @@ interface GlistVariable {
   value: string;
 }
 
+// What a window's editor shows, as agents are told of it (editor-context.ts):
+// the file in front on the side worked in, where its cursor is, what is
+// selected in it, and the files open in tabs.
+interface GlistEditorContext {
+  file: string | null;
+  line?: number;
+  column?: number;
+  selection?: { startLine: number; startColumn: number; endLine: number; endColumn: number; text: string; truncated?: boolean };
+  openFiles: string[];
+}
+
 // Tracy, the profiler the engine builds in (tracy.ts): the version the open
 // project's engine pins, null when it has none; whether Tracy publishes a
 // viewer of it for this computer, whether that is installed, and its download's size.
@@ -885,6 +896,8 @@ interface Window {
     installEmscripten(): Promise<GlistProcessResult>;
     // Whether agents the Agent tab starts get Glist Engine's tools (agent-tools.ts); what is set now.
     setAgentTools(on: boolean): Promise<boolean>;
+    // What this window's editor shows now, for the agents' editor_context tool (editor-context.ts).
+    setEditorContext(context: GlistEditorContext): Promise<void>;
     // The build's targets, configuring once if the build folder does not describe them yet.
     listTargets(): Promise<GlistTarget[]>;
     // The target Build, Run and Debug use; null for the app, built with everything.

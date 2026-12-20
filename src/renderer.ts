@@ -71,6 +71,7 @@ import { applyLanguage, getLanguage, percent, t, type TranslationKey } from './l
 import { renderImagePage, type ImagePage } from './image-page';
 import { designHeaderMark } from './gui-design';
 import { renderGuiDesigner, type GuiDesignerPage } from './gui-designer-page';
+import { selectionLimit } from './editor-context';
 import { imageType } from './images';
 import { renderDatabasePage, type DatabasePage } from './database-page';
 import { renderDatabaseDiffPage, type DatabaseDiffPage } from './database-diff-page';
@@ -1185,6 +1186,39 @@ const scheduleSessionSave = (): void => {
   sessionTimer = window.setTimeout(saveSessionNow, 400);
 };
 
+// What agents are told of the editor (editor-context.ts): the file in front on
+// the side worked in, its cursor and selection, and the files open in tabs, a
+// moment after any of them changes, while Settings gives agents Glist Engine's tools.
+let contextTimer = 0;
+let contextTold = '';
+const tellEditorContext = (): void => {
+  if (!agentToolsInput.checked) return;
+  const shown = (tab: EditorTab): boolean => tab.kind === 'file' || isFilePageTab(tab);
+  const tab = activeTab();
+  const editor = groupViews[layout.focused]?.editor;
+  const selection = tab?.kind === 'file' && editor?.getModel() === tab.model ? editor.getSelection() : null;
+  const text = tab?.kind === 'file' && selection && !selection.isEmpty() ? tab.model.getValueInRange(selection) : '';
+  const context: GlistEditorContext = {
+    file: tab && shown(tab) ? tab.path : null,
+    ...(selection ? { line: selection.positionLineNumber, column: selection.positionColumn } : {}),
+    ...(selection && text ? {
+      selection: {
+        startLine: selection.startLineNumber, startColumn: selection.startColumn, endLine: selection.endLineNumber, endColumn: selection.endColumn,
+        text: text.slice(0, selectionLimit), ...(text.length > selectionLimit ? { truncated: true } : {}),
+      },
+    } : {}),
+    openFiles: [...openFiles.values()].filter(shown).map((each) => each.path),
+  };
+  const told = JSON.stringify(context);
+  if (told === contextTold) return;
+  contextTold = told;
+  void window.glistAPI.setEditorContext(context).catch((): undefined => undefined);
+};
+const scheduleEditorContext = (): void => {
+  window.clearTimeout(contextTimer);
+  contextTimer = window.setTimeout(tellEditorContext, 300);
+};
+
 // Names are never shortened, so a side's strip scrolls sideways instead.
 // Its tab in front is scrolled into sight when that tab or the number of tabs
 // changes, not each time the strip is drawn, which would undo scrolling it by hand.
@@ -1212,6 +1246,7 @@ const renderTabs = (): void => {
     revealFrontTab(view.tabsHost);
   });
   scheduleSessionSave();
+  scheduleEditorContext();
 };
 
 // A mouse's wheel turns the strip sideways; a touchpad's sideways swipe already does.
@@ -2410,6 +2445,7 @@ const setUpEditor = (view: GroupView): void => {
   gitEditor.attach(target);
   target.onDidFocusEditorWidget(() => focusGroup(groupViews.indexOf(view)));
   target.onDidChangeCursorPosition(scheduleSessionSave);
+  target.onDidChangeCursorSelection(scheduleEditorContext);
   // Leaving the editor, for the terminal or the explorer, saves as leaving the
   // window does, so what is run from there sees what is on screen.
   target.onDidBlurEditorWidget(() => { if (activeProject) void saveProjectFiles(); });
@@ -2434,6 +2470,7 @@ const focusGroup = (group: number): void => {
   layout.focus(group);
   groupViews.forEach((view, index) => view.element.classList.toggle('focused', index === layout.focused));
   updateButtons();
+  scheduleEditorContext();
 };
 
 // Dragging a tab over a side's editor: onto the other side it moves there, and
@@ -4069,6 +4106,7 @@ void window.glistAPI.setAgentTools(agentToolsInput.checked);
 agentToolsInput.addEventListener('change', () => {
   try { window.localStorage.setItem('glist-studio-agent-tools', agentToolsInput.checked ? 'on' : 'off'); } catch { /* Storage may be unavailable. */ }
   void window.glistAPI.setAgentTools(agentToolsInput.checked);
+  scheduleEditorContext();
 });
 
 const agentSettings = new AgentSettings(

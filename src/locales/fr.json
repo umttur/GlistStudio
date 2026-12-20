@@ -87,7 +87,7 @@
     "agentInstallYourself": "Non installé. Son propre programme d'installation l'installe pour tout l'ordinateur.",
     "agentsHint": "Des assistants de programmation qui travaillent dans l'onglet Agent, dans le projet ouvert. Activez ceux que vous voulez. Un agent non installé peut être installé ici: il va dans le dossier Glist, et rien d'autre ne change sur l'ordinateur.",
     "agentTools": "Donner aux agents les outils de Glist Engine",
-    "agentToolsHint": "Un serveur MCP qui permet à Claude Code, Codex et Gemini CLI de consulter les classes, les exemples et les plugins du moteur, de lire le projet, et de le compiler pour en voir les erreurs. Il s'applique quand un agent démarre.",
+    "agentToolsHint": "Un serveur MCP qui permet à Claude Code, Codex et Gemini CLI de consulter les classes, les exemples et les plugins du moteur, de lire le projet, de voir quel fichier est ouvert et ce qui est sélectionné dans l'éditeur, et de le compiler pour en voir les erreurs. Il s'applique quand un agent démarre.",
     "terminalExited": "Le shell s'est arrêté avec le code",
     "terminalRestartHint": "Appuyez sur une touche pour en démarrer un nouveau.",
     "initialOutput": "Glist Studio est prêt. Ouvrez un projet pour commencer.",

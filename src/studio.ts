@@ -6,7 +6,8 @@ import path from 'node:path';
 import type { IPty } from 'node-pty';
 import { agentLaunch, findAgents, installAgent, isAgentId, nodeFor, type AgentId, type AgentLaunch, type AgentPlaces, type AgentStatus } from './agents';
 import { log } from './log';
-import { agentToolChange, installServer } from './agent-tools';
+import { agentToolChange, editorContextFile, installServer, staleEditorContexts } from './agent-tools';
+import { editorContext, type EditorContext } from './editor-context';
 import type { Handlers } from './api';
 import { findDebugAdapter } from './debug-adapters';
 import { debuggerRelease, installDebugger, installedDebugger, removeDebugger } from './debugger-download';
@@ -1569,6 +1570,7 @@ export const stopTerminal = (session?: unknown): void => {
     const running = name && terminalSessions.get(name);
     if (!name || !running) return;
     terminalSessions.delete(name);
+    if (name === 'agent') forgetEditorContext();
     try { running.kill(); } catch { /* It has already exited. */ }
   });
 };
@@ -1699,6 +1701,32 @@ const installerProgram = async (): Promise<{ file: string; args: string[] }> => 
 // told where the project, the engine and the plugins are and how builds are made.
 let agentTools = true;
 const setAgentTools = (on: unknown): boolean => { agentTools = on !== false; return agentTools; };
+// What the window's editor shows (editor-context.ts), for the tools'
+// editor_context: kept as the window says it, and written to a file of this
+// backend's own, which the server is told of, while an agent runs. One write at
+// a time, each put in place whole, so the server never reads half of one.
+let editorShows: EditorContext | null = null;
+let editorWritten: Promise<void> = Promise.resolve();
+const editorFile = (): string => editorContextFile(studioHome(), process.pid);
+const writeEditorContext = (): Promise<void> => {
+  editorWritten = editorWritten.then(async () => {
+    if (!editorShows) return;
+    await fs.mkdir(path.dirname(editorFile()), { recursive: true });
+    await fs.writeFile(`${editorFile()}.part`, JSON.stringify(editorShows), 'utf8');
+    await fs.rename(`${editorFile()}.part`, editorFile());
+  }).catch((): undefined => undefined);
+  return editorWritten;
+};
+const forgetEditorContext = (): void => {
+  editorWritten = editorWritten.then(() => fs.rm(editorFile(), { force: true })).catch((): undefined => undefined);
+};
+const setEditorContext = (context: unknown): void => {
+  editorShows = editorContext(context);
+  if (agentTools && terminalSessions.has('agent')) void writeEditorContext();
+};
+const processRuns = (id: number): boolean => {
+  try { process.kill(id, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; }
+};
 const glistTools = async (agent: AgentId, launch: AgentLaunch, env: NodeJS.ProcessEnv): Promise<string[]> => {
   try {
     const script = await installServer(path.join(path.dirname(host.templateRoot), 'mcp', 'glist-mcp.js'), studioHome());
@@ -1707,11 +1735,15 @@ const glistTools = async (agent: AgentId, launch: AgentLaunch, env: NodeJS.Proce
     const projectRoot = activeProjectRoot ?? projectsDirectory();
     const workspace = findAncestorWith(projectRoot, path.join('GlistEngine', 'engine')) ?? path.dirname(projectsDirectory());
     const toolchain = resolveToolchain(projectRoot);
+    // What the editor shows now, for the agent from its first question; the files of backends that are gone removed.
+    await Promise.all((await staleEditorContexts(studioHome(), processRuns)).map((file) => fs.rm(file, { force: true }).catch((): undefined => undefined)));
+    await writeEditorContext();
     const server = {
       command: node,
       args: [script],
       env: {
         GLIST_PROJECT: projectRoot,
+        GLIST_EDITOR: editorFile(),
         GLIST_ENGINE: path.join(workspace, 'GlistEngine'),
         GLIST_PLUGINS: path.join(workspace, 'glistplugins'),
         GLIST_CMAKE: toolchain.cmake,
@@ -1793,6 +1825,7 @@ const startTerminal = async (
     child.onExit(({ exitCode }) => {
       if (terminalSessions.get(name) !== child) return;
       terminalSessions.delete(name);
+      if (name === 'agent') forgetEditorContext();
       sendToRenderer('terminal:exit', { session: name, exitCode });
     });
     return { success: true, message: `${path.basename(program.file)} - ${directory}` };
@@ -2033,6 +2066,7 @@ export const studio: Handlers = {
   runInBrowser,
   installEmscripten,
   setAgentTools,
+  setEditorContext,
   listTargets,
   setTarget,
   stopProject: stopProcesses,

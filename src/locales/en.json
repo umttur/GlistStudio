@@ -87,7 +87,7 @@
     "agentInstallYourself": "Not installed. Its own installer sets it up for the whole computer.",
     "agentsHint": "Coding assistants that work in the Agent tab, in the open project. Turn on the ones you want. One that is not installed can be installed here: it goes into the Glist folder, and nothing else on the computer changes.",
     "agentTools": "Give agents Glist Engine's tools",
-    "agentToolsHint": "An MCP server that lets Claude Code, Codex and Gemini CLI look up the engine's classes, samples and plugins, read the project, and build it to see its errors. It takes effect when an agent starts.",
+    "agentToolsHint": "An MCP server that lets Claude Code, Codex and Gemini CLI look up the engine's classes, samples and plugins, read the project, see which file is open and what is selected in the editor, and build it to see its errors. It takes effect when an agent starts.",
     "terminalExited": "The shell exited with code",
     "terminalRestartHint": "Press any key to start a new one.",
     "initialOutput": "Glist Studio is ready. Open a project to get started.",

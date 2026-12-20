@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { agentToolChange, installServer } from '../src/agent-tools.ts';
+import { createRequire } from 'node:module';
+import { agentToolChange, editorContextFile, installServer, staleEditorContexts } from '../src/agent-tools.ts';
+import { editorContext, selectionLimit } from '../src/editor-context.ts';
 
 // Glist Engine's tools for agents: the MCP server spoken to over stdio as an
 // agent does, against a workspace made here (an engine's headers and a
@@ -158,6 +160,54 @@ try {
   assert.deepEqual(JSON.parse(gemini.file.text), { theme: 'Dracula', mcpServers: { other: { command: 'x' }, glist: { command: '/n/node', args: [kept], env: toolServer.env } } });
   assert.equal(agentToolChange('gemini', toolServer, home), null, 'a Gemini CLI of the computer\'s own is not touched');
   assert.equal(agentToolChange('antigravity', toolServer, home), null);
+}
+
+// What the editor shows: a tool only where Glist Studio says where it writes it, answering with what is there.
+{
+  const { answer, places } = createRequire(import.meta.url)('../mcp/glist-mcp.js');
+  const home = path.join(root, 'studio');
+  const file = editorContextFile(home, 4242);
+  assert.equal(file, path.join(home, 'mcp', 'editor-4242.json'));
+  const where = places({ GLIST_PROJECT: project, GLIST_ENGINE: engine, GLIST_EDITOR: file }, root);
+  const ask = async (method, params) => (await answer({ jsonrpc: '2.0', id: 1, method, params }, where)).result;
+  const shows = async () => JSON.parse((await ask('tools/call', { name: 'editor_context' })).content[0].text);
+  assert.ok((await ask('tools/list')).tools.some((tool) => tool.name === 'editor_context'));
+  assert.match((await ask('initialize', {})).instructions, /editor_context/);
+  assert.deepEqual([(await shows()).file, (await shows()).openFiles], [null, []], 'nothing said yet');
+
+  // As a window says it, made sound: what is no path, number or text is left out, a long selection cut.
+  const canvas = path.join(project, 'src', 'gCanvas.cpp');
+  const said = editorContext({
+    file: canvas, line: 3, column: 7, openFiles: [canvas, 12, path.join(project, 'src', 'gCanvas.h')],
+    selection: { startLine: 2, startColumn: 1, endLine: 3, endColumn: 7, text: 'void gCanvas::setup() {\n\tfoo' },
+  }, 1000);
+  assert.deepEqual(said, {
+    at: 1000, file: canvas, line: 3, column: 7, openFiles: [canvas, path.join(project, 'src', 'gCanvas.h')],
+    selection: { startLine: 2, startColumn: 1, endLine: 3, endColumn: 7, text: 'void gCanvas::setup() {\n\tfoo' },
+  });
+  assert.deepEqual(editorContext({ file: 7, line: 'x', selection: { text: 'a' } }, 1), { at: 1, file: null, openFiles: [] });
+  assert.deepEqual(editorContext({ file: canvas, line: 1, column: 1, selection: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 1, text: '' }, openFiles: [] }, 1),
+    { at: 1, file: canvas, line: 1, column: 1, openFiles: [] }, 'nothing selected');
+  const long = editorContext({ file: canvas, selection: { startLine: 1, startColumn: 1, endLine: 900, endColumn: 1, text: 'x'.repeat(selectionLimit + 5) }, openFiles: [] }, 1);
+  assert.deepEqual([long.selection.text.length, long.selection.truncated], [selectionLimit, true]);
+
+  // Written by Glist Studio, read by the tool, without when it was said.
+  write(file, JSON.stringify(said));
+  const { at, ...shown } = said;
+  assert.deepEqual(await shows(), shown);
+  write(file, '{ half of');
+  assert.equal((await shows()).file, null, 'a file not whole is nothing said');
+
+  // The files of backends that are gone are found, to remove; those running, and other files, stay.
+  write(editorContextFile(home, 7), '{}');
+  assert.deepEqual(await staleEditorContexts(home, (id) => id === 4242), [editorContextFile(home, 7)]);
+  assert.deepEqual(await staleEditorContexts(path.join(root, 'none'), () => false), []);
+
+  // Without it, as for any other client: no such tool, listed or called.
+  const elsewhere = places({ GLIST_PROJECT: project, GLIST_ENGINE: engine }, root);
+  const refused = await answer({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'editor_context' } }, elsewhere);
+  assert.equal(refused.error.code, -32602);
+  assert.doesNotMatch((await answer({ jsonrpc: '2.0', id: 3, method: 'initialize', params: {} }, elsewhere)).result.instructions, /editor_context/);
 }
 
 rmSync(root, { recursive: true, force: true });

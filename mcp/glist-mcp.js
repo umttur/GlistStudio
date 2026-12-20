@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Glist Engine's tools for coding agents, as a Model Context Protocol server
 // over stdio: what the engine offers, read from its own headers and samples,
-// the plugins installed beside it, the open project, and a build that says
-// where it fails. Glist Studio gives it to the agents its Agent tab runs; any
+// the plugins installed beside it, the open project, what Glist Studio's
+// editor shows, and a build that says where it fails. Glist Studio gives it to
+// the agents its Agent tab runs; any
 // other MCP client can start it with Node (see README, Glist Engine's tools for
 // agents). No dependencies: Node 18 or later is all it needs.
 //
@@ -12,6 +13,7 @@
 //   GLIST_ENGINE     the GlistEngine folder (its engine/ and samples/)
 //   GLIST_PLUGINS    the glistplugins folder
 //   GLIST_CMAKE      CMake to build with, and GLIST_GENERATOR its generator
+//   GLIST_EDITOR     the file Glist Studio writes what its editor shows to
 
 'use strict';
 
@@ -20,7 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
 
-const version = '1.0.0';
+const version = '1.1.0';
 const protocolVersions = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
 // The Glist workspace: the folder holding GlistEngine, glistplugins and myglistapps.
@@ -43,6 +45,7 @@ const places = (environment = process.env, cwd = process.cwd()) => {
     plugins: environment.GLIST_PLUGINS ? path.resolve(environment.GLIST_PLUGINS) : workspace ? path.join(workspace, 'glistplugins') : null,
     cmake: environment.GLIST_CMAKE || 'cmake',
     generator: environment.GLIST_GENERATOR || '',
+    editor: environment.GLIST_EDITOR || '',
   };
 };
 
@@ -219,6 +222,18 @@ const projectInfo = (where) => {
   };
 };
 
+// What Glist Studio's editor shows now, as it writes it while an agent runs:
+// the file in front, the cursor, what is selected, and the files open in tabs.
+const editorContext = (where) => {
+  let said = null;
+  try { said = JSON.parse(fs.readFileSync(where.editor, 'utf8')); } catch { /* Not said yet. */ }
+  if (!said || typeof said !== 'object') return { file: null, openFiles: [], note: 'Glist Studio has not said what its editor shows.' };
+  // When it was said is Glist Studio's own business.
+  const shown = { ...said };
+  delete shown.at;
+  return shown;
+};
+
 // Where a compiler, the linker or CMake says something is wrong.
 const diagnostics = (output) => {
   const found = [];
@@ -316,6 +331,11 @@ const tools = [
   { name: 'read_engine_sample', description: 'A sample app\'s source files and assets, to see working code for a feature.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } },
   { name: 'list_plugins', description: 'The plugins installed in glistplugins and those the project names in its CMakeLists.txt, each with what its README says it is.', inputSchema: { type: 'object', properties: {} } },
   { name: 'read_plugin_readme', description: 'A plugin\'s README, which says how to use it.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } },
+  {
+    name: 'editor_context',
+    description: 'What the person is looking at in Glist Studio right now: the file in front in its editor, the line and column of the cursor, the lines selected and their text, and the files open in tabs. Call it when they speak of "this file", "this function", "the selected code", "here" or the like, rather than asking which they mean.',
+    inputSchema: { type: 'object', properties: {} },
+  },
   { name: 'project_info', description: 'The open project: its folder, app name, the engine it builds with, the plugins it uses, its source files, asset folders and builds made so far.', inputSchema: { type: 'object', properties: {} } },
   {
     name: 'build_project',
@@ -332,9 +352,12 @@ const handlers = {
   read_engine_sample: (args, where) => readSample(engineOf(where), args.name),
   list_plugins: (_args, where) => listPlugins(where),
   read_plugin_readme: (args, where) => readPluginReadme(where, args.name),
+  editor_context: (_args, where) => editorContext(where),
   project_info: (_args, where) => projectInfo(where),
   build_project: (args, where) => buildProject(where, args.type),
 };
+// The editor's tool only where Glist Studio says what its editor shows.
+const toolsFor = (where) => tools.filter((tool) => tool.name !== 'editor_context' || where.editor);
 const engineOf = (where) => {
   if (!where.engine || !fs.existsSync(path.join(where.engine, 'engine'))) throw new Error('Glist Engine was not found: set GLIST_ENGINE, or start from a project in a Glist workspace');
   return where.engine;
@@ -353,13 +376,13 @@ const answer = async (message, where) => {
         protocolVersion: protocolVersions.includes(asked) ? asked : protocolVersions[0],
         capabilities: { tools: {}, resources: {} },
         serverInfo: { name: 'glist', title: 'Glist Engine', version },
-        instructions: 'Glist Engine\'s tools: read glist_guide before writing Glist code, look names up with search_engine_api and read_engine_class rather than guessing them, and build with build_project after changing code.',
+        instructions: `Glist Engine's tools: read glist_guide before writing Glist code, look names up with search_engine_api and read_engine_class rather than guessing them, and build with build_project after changing code.${where.editor ? ' When the person speaks of "this" or of what is selected, editor_context says what their editor shows.' : ''}`,
       });
     }
     case 'ping': return reply({});
-    case 'tools/list': return reply({ tools });
+    case 'tools/list': return reply({ tools: toolsFor(where) });
     case 'tools/call': {
-      const handler = handlers[message.params?.name];
+      const handler = toolsFor(where).some((tool) => tool.name === message.params?.name) ? handlers[message.params.name] : undefined;
       if (!handler) return failure(-32602, `Unknown tool: ${message.params?.name}`);
       try {
         const result = await handler(message.params?.arguments ?? {}, where);

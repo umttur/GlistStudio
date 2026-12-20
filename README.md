@@ -46,11 +46,11 @@ Glist Studio expects Glist where its install scripts put it: `C:\dev\glist` on W
 
 ## Glist Engine's tools for agents
 
-`mcp/glist-mcp.js` is an MCP server that gives coding agents what they need to write Glist code without guessing: a guide to how a Glist app is laid out and written, the engine's classes and functions searched and read from its own headers with their documentation, its sample apps, the plugins installed and used, the open project, and a build that answers with each error's file and line. It needs Node.js 18 or later and nothing else.
+`mcp/glist-mcp.js` is an MCP server that gives coding agents what they need to write Glist code without guessing: a guide to how a Glist app is laid out and written, the engine's classes and functions searched and read from its own headers with their documentation, its sample apps, the plugins installed and used, the open project, and a build that answers with each error's file and line. For an agent Glist Studio started it also says what the editor shows, as IDE integrations do: the file in front, the cursor, the lines selected and their text, and the files open in tabs, so "this function" needs no pasting. It needs Node.js 18 or later and nothing else.
 
 Claude Code, Codex and Gemini CLI started from the Agent tab get it by themselves, without anything of their own settings changed: Claude Code through `--mcp-config`, Codex through `-c` settings on its command line, and Gemini CLI through its settings in Glist Studio's folder, only when Glist Studio installed it. Settings, under Agents, turns this off.
 
-Glist Studio keeps a copy at `mcp/glist-mcp.js` in its folder (`~/dev/glist/GlistStudio`, or `C:\dev\glist\GlistStudio`), for any other MCP client. Started from a project's folder, it finds the engine and the plugins beside it; `GLIST_PROJECT`, `GLIST_ENGINE`, `GLIST_PLUGINS`, `GLIST_CMAKE` and `GLIST_GENERATOR` say otherwise. With Claude Code, for example:
+Glist Studio keeps a copy at `mcp/glist-mcp.js` in its folder (`~/dev/glist/GlistStudio`, or `C:\dev\glist\GlistStudio`), for any other MCP client. Started from a project's folder, it finds the engine and the plugins beside it; `GLIST_PROJECT`, `GLIST_ENGINE`, `GLIST_PLUGINS`, `GLIST_CMAKE` and `GLIST_GENERATOR` say otherwise. What the editor shows comes only with `GLIST_EDITOR`, the file Glist Studio writes it to while an agent of its own runs. With Claude Code, for example:
 
 ```sh
 claude mcp add glist -- node ~/dev/glist/GlistStudio/mcp/glist-mcp.js

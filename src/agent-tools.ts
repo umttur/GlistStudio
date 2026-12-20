@@ -3,7 +3,7 @@ import path from 'node:path';
 
 // Glist Engine's tools for the agents the Agent tab runs: the MCP server in
 // mcp/glist-mcp.js, which reads the engine's headers and samples, the
-// plugins, the project, and builds it. Each agent is told of it its own way,
+// plugins, the project, what the editor shows, and builds it. Each agent is told of it its own way,
 // without touching the agent's own settings: Claude Code takes a file of
 // servers on its command line, Codex takes its settings on its command line,
 // and Gemini CLI reads them from its settings folder, which is Glist Studio's
@@ -31,6 +31,19 @@ export const installServer = async (shipped: string, home: string): Promise<stri
     await fs.writeFile(kept, source, 'utf8');
   }
   return kept;
+};
+
+// Where a window's backend writes what its editor shows, for the server's
+// editor_context tool (editor-context.ts): a file of its own, named after its process.
+export const editorContextFile = (home: string, id: number): string => path.join(home, 'mcp', `editor-${id}.json`);
+
+// Those of backends that are gone, to remove.
+export const staleEditorContexts = async (home: string, alive: (id: number) => boolean): Promise<string[]> => {
+  const names = await fs.readdir(path.join(home, 'mcp')).catch((): string[] => []);
+  return names.filter((name) => {
+    const id = /^editor-(\d+)\.json$/.exec(name)?.[1];
+    return id !== undefined && !alive(Number(id));
+  }).map((name) => path.join(home, 'mcp', name));
 };
 
 const tomlString = (text: string): string => JSON.stringify(text);
