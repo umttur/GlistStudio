@@ -208,8 +208,7 @@ try {
     };
     const imageSource = path.join(root, 'image');
     makeApp(imageSource, '0.0.3');
-    const updates = path.join(root, 'updates');
-    mkdirSync(updates);
+    // In the updates folder made above, as a Mac's downloads are.
     const image = path.join(updates, 'Glist-Studio-0.0.3-macos-universal.dmg');
     execFileSync('hdiutil', ['create', '-quiet', '-srcfolder', imageSource, '-volname', 'Glist Studio', '-format', 'ULFO', image]);
     await assert.rejects(stageMacApp(image, '0.0.4'), /holds version 0.0.3, not 0.0.4/);
