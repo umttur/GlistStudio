@@ -5,11 +5,13 @@
 // last line arrives, and the run keeps only its newest output, saying so at its top. Built and run
 // for real, so skipped without CMake and a C++ compiler.
 import { e2e, which, writeFiles } from '../common.mjs';
+import { installFakeCcache } from '../fake-ccache.mjs';
 import path from 'node:path';
 
 await e2e({
   setup: (w, t) => {
     if (!which('cmake') || !(which('c++') || which('g++') || which('clang++'))) t.skip('CMake or a C++ compiler is not installed');
+    installFakeCcache(w.studio);
     writeFiles(path.join(w.projects, 'FloodApp'), {
       'CMakeLists.txt': 'cmake_minimum_required(VERSION 3.10)\nproject(FloodApp CXX)\nadd_executable(FloodApp src/main.cpp)\n',
       'src/main.cpp': [
