@@ -51,6 +51,7 @@ import { PluginsView, pluginTarget } from './plugins-view';
 import { EngineView, engineTarget } from './engine-view';
 import { updateCheckout, type CheckoutTarget, type CheckoutUpdateHooks } from './checkout-updates';
 import { GitEditor } from './git-editor';
+import { describeAntivirus, offerExclusion, setUpAntivirusSettings, showAntivirus } from './antivirus-settings';
 import { describeDebugger, installGdb, setUpDebuggerSettings } from './debugger-settings';
 import { describeProfiler, installProfiler, refreshProfiler, setUpProfilerSettings } from './profiler-settings';
 import { GitPanel, type GitPanelView } from './git-panel';
@@ -591,6 +592,7 @@ setZoom(zoomPercentage);
 
 const refreshLanguage = (): void => {
   applyLanguage(getLanguage());
+  describeAntivirus();
   describeDebugger();
   describeProfiler();
   runArguments.describe();
@@ -3570,6 +3572,7 @@ const buildProject = async (clean = false): Promise<void> => {
     outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
     setProcessStatus(t(result.success ? 'buildSucceeded' : 'buildFailed'), false, !result.success);
     if (!result.success) noticeBuildFailed(result);
+    if (!result.location) void offerExclusion();
   });
 };
 
@@ -3591,6 +3594,7 @@ const runProject = async (): Promise<void> => {
       outputHistory.finish(run, run.stopRequested ? 'stopped' : 'failed');
       noticeBuildFailed(result);
     }
+    if (!result.location) void offerExclusion();
   });
 };
 
@@ -4182,7 +4186,10 @@ const showSettingsPage = (page: string): void => {
   settingsPages.forEach((section) => { section.hidden = section.dataset.page !== shown; });
   try { window.localStorage.setItem('glist-studio-settings-page', shown); } catch { /* Storage may be unavailable. */ }
 };
-settingsTabs.forEach((tab) => tab.addEventListener('click', () => showSettingsPage(tab.dataset.page ?? 'general')));
+settingsTabs.forEach((tab) => tab.addEventListener('click', () => {
+  showSettingsPage(tab.dataset.page ?? 'general');
+  if (tab.dataset.page === 'build') showAntivirus();
+}));
 showSettingsPage(((): string => { try { return window.localStorage.getItem('glist-studio-settings-page') ?? 'general'; } catch { return 'general'; } })());
 // Settings > Environment's variables, and Run and Debug's program arguments for the open project.
 new EnvironmentSettings(element<HTMLElement>('#env-entries'), element<HTMLButtonElement>('#env-add'), element<HTMLElement>('#env-error'));
@@ -4201,6 +4208,7 @@ const openSettings = (page?: string): void => {
   void showGitSettings();
   void pathSettings.refresh();
   void aboutView.refresh();
+  if (settingsPages.some((section) => section.dataset.page === 'build' && !section.hidden)) showAntivirus();
 };
 element<HTMLButtonElement>('#open-settings').addEventListener('click', () => openSettings());
 // Its words, in a language just chosen.
@@ -4553,6 +4561,7 @@ buildCacheInput.addEventListener('change', () => {
   try { window.localStorage.setItem('glist-studio-build-cache', buildCacheInput.checked ? 'on' : 'off'); } catch { /* Storage may be unavailable. */ }
   void window.glistAPI.setBuildCache(buildCacheInput.checked);
 });
+setUpAntivirusSettings();
 void setUpDebuggerSettings();
 void setUpProfilerSettings();
 autoConfigureInput.addEventListener('change', () => {
