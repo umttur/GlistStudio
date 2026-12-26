@@ -88,6 +88,8 @@ export const invokeChannels: Record<InvokeMethod, string> = {
   sendDebug: 'debug:send',
   stopDebugging: 'debug:stop',
   debuggerStatus: 'debugger:status',
+  antivirusStatus: 'antivirus:status',
+  setAntivirusExclusion: 'antivirus:exclude',
   installDebugger: 'debugger:install',
   profilerStatus: 'profiler:status',
   installProfiler: 'profiler:install',

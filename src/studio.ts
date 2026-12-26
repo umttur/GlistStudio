@@ -11,6 +11,7 @@ import { editorContext, type EditorContext } from './editor-context';
 import type { Handlers } from './api';
 import { findDebugAdapter } from './debug-adapters';
 import { debuggerRelease, installDebugger, installedDebugger, removeDebugger } from './debugger-download';
+import { excludedFolders, exclusionCommand, isWorkspace, mayExclude, readAntivirus, rememberExclusion, setExclusion } from './defender';
 import { MessageProcess } from './message-process';
 import { renderCppClass } from './class-template';
 import { builtInCodeStyle, codeStyleFor } from './code-style';
@@ -1891,6 +1892,37 @@ const debuggerStatus = (): GlistDebuggerStatus => ({
   size: debuggerRelease.packages.reduce((total, entry) => total + entry.size, 0),
 });
 
+// Settings > Build > Antivirus: Defender and the Glist folder (defender.ts). The
+// window says only whether to exclude it; which folder that is, is found here.
+const antivirusStatus = async (): Promise<GlistAntivirus | null> => {
+  if (process.platform !== 'win32') return null;
+  const folder = path.dirname(projectsDirectory());
+  const [state, excluded] = await Promise.all([readAntivirus(), excludedFolders(studioHome())]);
+  return {
+    ...state, folder,
+    excluded: excluded.some((each) => each.toLowerCase() === folder.toLowerCase()),
+    possible: isWorkspace(folder) && mayExclude(folder),
+    command: exclusionCommand(folder, true),
+  };
+};
+
+let settingExclusion = false;
+const setAntivirusExclusion = async (exclude: unknown): Promise<GlistAntivirusResult> => {
+  const folder = path.dirname(projectsDirectory());
+  if (process.platform !== 'win32' || settingExclusion || !isWorkspace(folder)) return { success: false, cancelled: false, message: msg('exclusionFailed') };
+  settingExclusion = true;
+  try {
+    const outcome = await setExclusion(folder, exclude === true);
+    if (outcome === 'done') await rememberExclusion(studioHome(), folder, exclude === true);
+    return {
+      success: outcome === 'done', cancelled: outcome === 'cancelled',
+      message: outcome === 'done' ? '' : msg(outcome === 'cancelled' ? 'exclusionCancelled' : outcome === 'refused' ? 'exclusionRefused' : 'exclusionFailed'),
+    };
+  } finally {
+    settingExclusion = false;
+  }
+};
+
 let installingDebugger = false;
 
 // Again: the installed one is removed first, for one that does not start.
@@ -2103,6 +2135,8 @@ export const studio: Handlers = {
   updateEngine,
   installAgent: installAgentFromSettings,
   debuggerStatus,
+  antivirusStatus,
+  setAntivirusExclusion,
   installDebugger: installDebuggerFromSettings,
   ...git.handlers,
   ...plugins,
