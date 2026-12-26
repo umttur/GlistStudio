@@ -155,6 +155,16 @@ try {
       const shared = ({ project, engine }) => engine[0].split(project).join('');
       assert.equal(shared(one), shared(two));
 
+      // Flags of an app's own reach the engine's command, which ccache then takes as another.
+      const cmake = path.join(two.project, 'CMakeLists.txt');
+      const plain = readFileSync(cmake, 'utf8');
+      writeFileSync(cmake, plain.replace('set(ENGINE_DIR', 'add_compile_definitions(MODE=7)\nset(ENGINE_DIR'));
+      const flagged = await build('Two');
+      assert.ok(flagged.engine[0].includes('-DMODE=7'), flagged.engine[0]);
+      assert.notEqual(shared(flagged), shared(one));
+      writeFileSync(cmake, plain);
+      assert.equal(shared(await build('Two')), shared(one));
+
       // Turned off, the same folder builds without; on again, with.
       const off = await build('One', false);
       assert.deepEqual([off.engine, off.own], [[], []]);
