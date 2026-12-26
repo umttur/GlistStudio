@@ -452,6 +452,12 @@
                   <label class="checkbox-row"><input id="clear-output-on-run" type="checkbox" /><span data-i18n="clearOutputOnRun">Clear the output for each build and run</span></label>
                   <p class="dialog-hint" data-i18n="clearOutputOnRunHint">The ones before stay in the list beside the Output tab's tools, with when each started and how it ended.</p>
                 </fieldset>
+                <fieldset id="antivirus-settings" class="settings-section debugger-settings" hidden>
+                  <legend data-i18n="antivirusSettings">Antivirus</legend>
+                  <p id="antivirus-state" class="dialog-hint"></p>
+                  <button id="antivirus-exclude" class="debugger-install" type="button" hidden></button>
+                  <button id="antivirus-copy" class="debugger-install" type="button" data-i18n="copyCommand" hidden>Copy Command</button>
+                </fieldset>
               </section>
               <section class="settings-page" data-page="run" hidden>
                 <fieldset class="settings-section run-settings">

@@ -470,6 +470,26 @@ interface GlistWebRun extends GlistProcessResult {
   missingPlugin?: boolean;
 }
 
+// Microsoft Defender and the Glist folder (defender.ts), on Windows only.
+interface GlistAntivirus {
+  // The Glist folder, with the engine, the projects and the compiler in it.
+  folder: string;
+  // It was excluded from here.
+  excluded: boolean;
+  // It is somewhere that may be excluded.
+  possible: boolean;
+  // Defender reads files as they are written.
+  defender: boolean;
+  // Other antivirus programs that are on; each has settings of its own.
+  others: string[];
+  // What excludes it, for whoever looks after the computer to run as administrator.
+  command: string;
+}
+interface GlistAntivirusResult extends GlistProcessResult {
+  // The person said no when Windows asked.
+  cancelled: boolean;
+}
+
 interface GlistDebugStart {
   success: boolean;
   // What the program is given, from Settings.
@@ -931,6 +951,10 @@ interface Window {
     sendDebug(message: unknown): Promise<void>;
     stopDebugging(): Promise<void>;
     debuggerStatus(): Promise<GlistDebuggerStatus>;
+    // Null anywhere but on Windows.
+    antivirusStatus(): Promise<GlistAntivirus | null>;
+    // Has Defender leave the Glist folder alone, or read it again. Windows asks for an administrator first.
+    setAntivirusExclusion(exclude: boolean): Promise<GlistAntivirusResult>;
     // Again: removes the installed one first.
     installDebugger(again?: boolean): Promise<GlistProcessResult>;
     profilerStatus(): Promise<GlistProfilerStatus>;
