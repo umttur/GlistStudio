@@ -26,6 +26,8 @@ export interface DebuggerHost {
   missingDebugger?(): void;
   // The GDB Settings installed did not start; it can be installed again.
   debuggerFailed?(): void;
+  // Nothing was built, for where the project is.
+  misplaced?(location: GlistProjectLocation): void;
   views: { status: HTMLElement; variables: HTMLElement; stack: HTMLElement; breakpoints: HTMLElement };
 }
 
@@ -175,7 +177,8 @@ export class Debugger {
     const started = await window.glistAPI.startDebugging().catch((error: Error) => ({ success: false, message: error.message } as GlistDebugStart));
     if (!started.success || !started.program) {
       this.host.log(`\n${started.message}\n`, 'error');
-      if (started.missingDebugger) this.host.missingDebugger?.();
+      if (started.location) this.host.misplaced?.(started.location);
+      else if (started.missingDebugger) this.host.missingDebugger?.();
       else if (started.installedDebugger) this.host.debuggerFailed?.();
       this.setState('idle');
       return;

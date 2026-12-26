@@ -56,6 +56,8 @@ export const invokeChannels: Record<InvokeMethod, string> = {
   getProjectsDirectory: 'project:projects-directory',
   listProjects: 'project:list-projects',
   openProjectPath: 'project:open-path',
+  projectLocation: 'project:location',
+  copyProject: 'project:copy',
   getPlatform: 'app:platform',
   writeFile: 'project:write-file',
   buildProject: 'project:build',

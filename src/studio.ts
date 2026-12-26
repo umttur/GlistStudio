@@ -23,6 +23,7 @@ import { isLanguage, languages, type Language, type Words } from './languages';
 import { errorOutput, outputBanner } from './output-format';
 import { outputStream } from './output-stream';
 import { createPluginService } from './plugins';
+import { copyProject, findLocationProblem } from './project-location';
 import { hiddenFolderList, isHiddenFolder, setHiddenFolders } from './hidden-folders';
 import { imageType } from './images';
 import { mediaType, type MediaSource } from './media';
@@ -107,10 +108,7 @@ interface Toolchain {
   environment?: Record<string, string>;
 }
 
-interface ProcessResult {
-  success: boolean;
-  message: string;
-}
+type ProcessResult = GlistProcessResult;
 
 type ProjectTemplate = 'GlistApp' | 'GlistConsoleApp' | 'GlistGUIApp';
 
@@ -438,6 +436,26 @@ const findAncestorWith = (projectRoot: string, marker: string): string | null =>
 export const projectsDirectory = (): string => {
   const workspaceRoot = activeProjectRoot && findAncestorWith(activeProjectRoot, path.join('GlistEngine', 'engine'));
   return workspaceRoot ? path.join(workspaceRoot, 'myglistapps') : host.projectsDirectory;
+};
+
+// What is wrong with where the open project is, in words, and what would help.
+const projectLocation = async (): Promise<GlistProjectLocation | null> => {
+  const projectRoot = requireProjectRoot();
+  const projects = projectsDirectory();
+  const found = await findLocationProblem(projectRoot, projects);
+  if (!found) return null;
+  const { problem, subject, copyHelps } = found;
+  if (problem === 'synced') return { message: msg('locationSynced').replace('{service}', () => subject), blocks: false, remedy: null };
+  const missing = problem === 'engine' && !glistStatus().installed;
+  const words = problem === 'engine' ? msg(missing ? 'locationNoGlist' : 'locationEngine') : msg(subject === ' ' ? 'locationSpace' : 'locationCharacter');
+  const values: Record<string, string> = {
+    engine: shortPath(subject), projects: shortPath(projects), character: subject, path: shortPath(projectRoot),
+  };
+  return {
+    message: words.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole),
+    blocks: true,
+    remedy: missing ? 'install' : copyHelps ? 'copy' : null,
+  };
 };
 
 // The folders the plugins a project names keep their DLLs in: libs\bin and
@@ -785,6 +803,9 @@ const programFor = async (projectRoot: string, buildType: BuildType): Promise<Pr
 const cleanAndBuild = async (): Promise<ProcessResult> => {
   if (building) return { success: false, message: msg('buildRunning') };
   if (runProcess) return { success: false, message: msg('appRunning') };
+  // What was built stays when it could not be built again.
+  const location = await projectLocation();
+  if (location?.blocks) return { success: false, message: location.message, location };
   try {
     await fs.rm(path.join(requireProjectRoot(), '_build'), { recursive: true, force: true });
   } catch (error) {
@@ -814,6 +835,11 @@ const configureAndBuild = async (buildType: BuildType = 'Release', purpose: Buil
 
   sendToRenderer('build:status', { running: true, label: msg('configuring') });
   try {
+    const location = await projectLocation();
+    if (location?.blocks) {
+      timing.outcome = 'misplaced';
+      return { success: false, message: location.message, location };
+    }
     const configureCode = await configure(projectRoot, buildType, toolchain);
     timing.configure = took();
     if (buildType === 'Release') await rememberConfiguration(projectRoot);
@@ -931,9 +957,11 @@ const configureNow = async (projectRoot: string): Promise<void> => {
   buildGeneration += 1;
   const generation = buildGeneration;
   sendToRenderer('build:status', { running: true, label: msg('configuring') });
-  sendToRenderer('build:output', outputBanner(msg('outputConfigure')));
   let code = 1;
   try {
+    // The window said so when the project opened; CMake's errors would add nothing.
+    if ((await projectLocation())?.blocks) return;
+    sendToRenderer('build:output', outputBanner(msg('outputConfigure')));
     code = await configure(projectRoot, 'Release', resolveToolchain(projectRoot));
     tellClangd();
   } catch (error) {
@@ -1013,7 +1041,7 @@ const buildAndLaunch = async (buildType: BuildType, purpose: BuildPurpose, launc
   sendToRenderer('run:output', outputBanner(msg(purpose === 'profile' ? 'outputProfile' : 'outputBuildAndRun')));
   const buildResult = await configureAndBuild(buildType, purpose);
   if (!buildResult.success) {
-    return { success: false, message: `${msg('runCancelled')}: ${buildResult.message}` };
+    return { ...buildResult, message: `${msg('runCancelled')}: ${buildResult.message}` };
   }
   const found = await programFor(projectRoot, buildType);
   if (!found.program) return found;
@@ -1128,6 +1156,8 @@ const webServer = createWebServer();
 const runInBrowser = async (): Promise<GlistWebRun> => {
   const projectRoot = requireProjectRoot();
   sendToRenderer('run:output', outputBanner(msg('outputWeb')));
+  const location = await projectLocation();
+  if (location?.blocks) return { success: false, message: location.message, location };
   if (!emsdkFor()) return { success: false, message: msg('webNoEmscripten'), missingEmscripten: true };
   const workspace = findAncestorWith(projectRoot, path.join('GlistEngine', 'engine')) ?? path.resolve(projectRoot, '..', '..');
   if (!existsSync(path.join(workspace, 'glistplugins', 'gipWebGL', 'CMakeLists.txt'))) {
@@ -1482,7 +1512,7 @@ const debugAdapter = new MessageProcess(
 const startDebugging = async (): Promise<GlistDebugStart> => {
   const projectRoot = requireProjectRoot();
   const build = await configureAndBuild('Debug', 'debug');
-  if (!build.success) return { success: false, message: `${msg('debugCancelled')}: ${build.message}` };
+  if (!build.success) return { ...build, message: `${msg('debugCancelled')}: ${build.message}` };
   const start = await startDebugAdapter(projectRoot);
   track('debug_started', { success: start.success, ...(start.flavor ? { debugger: start.flavor } : {}), missing_debugger: start.missingDebugger === true });
   return start;
@@ -2056,6 +2086,8 @@ export const studio: Handlers = {
   listFiles,
   getProjectsDirectory: projectsDirectory,
   listProjects,
+  projectLocation,
+  copyProject: () => copyProject(requireProjectRoot(), projectsDirectory()),
   openProjectPath: (root: unknown) => {
     if (typeof root !== 'string') throw new Error(msg('folderRequired'));
     return openProjectAt(root);
