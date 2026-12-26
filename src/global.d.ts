@@ -528,6 +528,18 @@ interface GlistRepairState {
   // Its terminal sessions: shell, shell-2, agent, install.
   terminals: string[];
 }
+// The build cache. Available: ccache has a build for this computer. Failed: it
+// could not be downloaded or does not start, so builds go without. Kept: there
+// is a cache on disk, of so many bytes; hits and misses count compiled files.
+interface GlistBuildCache {
+  on: boolean;
+  available: boolean;
+  failed: boolean;
+  kept: boolean;
+  size: number;
+  hits: number;
+  misses: number;
+}
 // A lock git left in a repository: removed, or why not. Stale when only looked at.
 interface GlistRepairLock {
   repository: string;
@@ -917,6 +929,8 @@ interface Window {
     setZoomFactor(factor: number): Promise<number>;
     // Whether CMake configures again when its files change.
     setAutoConfigure(on: boolean): Promise<void>;
+    // Whether builds go through the build cache (build-cache.ts).
+    setBuildCache(on: boolean): Promise<void>;
     // The shells there are, and the name of the system's own, which an empty choice runs.
     terminalShells(): Promise<{ default: string; shells: GlistTerminalShell[] }>;
     setTerminalShell(id: string): Promise<void>;
@@ -961,6 +975,8 @@ interface Window {
     repairGit(fix: boolean): Promise<GlistRepairGit>;
     // Stops clangd and deletes its index: the folders deleted.
     clearClangdIndex(): Promise<string[]>;
+    buildCacheStatus(): Promise<GlistBuildCache>;
+    clearBuildCache(): Promise<void>;
     // True where the menus went to the system's menu bar, on macOS.
     setAppMenu(menus: GlistAppMenu[], words: GlistAppMenuWords): Promise<boolean>;
     onMenuCommand(callback: (id: string) => void): () => void;

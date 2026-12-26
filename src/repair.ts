@@ -192,8 +192,22 @@ export const setUpRepair = (host: RepairHost): Repair => {
       }
     };
 
+    // The build cache emptied, for when a build goes wrong in a way its code
+    // does not explain, even after Clean Build.
+    const resetCache = async (): Promise<void> => {
+      update('cache', { state: 'checking', messages: [message('repairCacheResetting')] });
+      try {
+        await within(window.glistAPI.clearBuildCache(), 120000);
+        later.push(message('repairCacheReset'));
+        update('cache', { state: 'fixed', messages: [message('repairCacheReset')], actions: [] });
+      } catch (error) {
+        update('cache', { state: 'problem', messages: [message('repairCheckFailed', { error: error instanceof Error ? error.message : String(error) })], actions: [] });
+      }
+    };
+
     const checks = makeChecks(host, {
       rebuildIndex: () => { void rebuildIndex(); },
+      resetCache: () => { void resetCache(); },
       restartedBefore: () => restartedBefore,
       pageErrors: () => pageErrors,
       restarting: (on) => { restartingNow = on; },
@@ -271,6 +285,7 @@ const word = (key: string): string => t(key as TranslationKey);
 
 interface CheckHelpers {
   rebuildIndex(): void;
+  resetCache(): void;
   restartedBefore(): number;
   pageErrors(): number;
   restarting(on: boolean): void;
@@ -428,6 +443,25 @@ const makeChecks = (host: RepairHost, helpers: CheckHelpers): RepairCheck[] => [
         ...(engine ? [{ key: 'repairShowEngine', run: () => host.showView('engine') }] : []),
         ...(plugins.length > 0 ? [{ key: 'repairShowPlugins', run: () => host.showView('plugins') }] : []),
       ]);
+    },
+  },
+  // The build cache: how much it holds and how much it saved. Nothing tells a
+  // wrong file in it from a right one, so it can always be reset.
+  {
+    id: 'cache',
+    title: 'repairCache',
+    run: async (found) => {
+      if (!backendAnswers(found)) return noBackend();
+      const cache = await within(window.glistAPI.buildCacheStatus(), 30000);
+      const reset: RepairAction[] = cache.kept || cache.failed ? [{ key: 'repairCacheResetAction', run: helpers.resetCache }] : [];
+      if (!cache.available) return skipped('repairCacheUnavailable');
+      if (!cache.on) return result('skipped', [message('repairCacheOff')], reset);
+      if (cache.failed) return result('problem', [message('repairCacheFailed')], reset);
+      if (cache.size === 0) return result('ok', [message('repairCacheEmpty')]);
+      const asked = cache.hits + cache.misses;
+      return result('ok', [message('repairCacheOk', {
+        size: String(Math.max(1, Math.round(cache.size / 1024 / 1024))), percent: String(asked > 0 ? Math.round((cache.hits / asked) * 100) : 0),
+      })], reset);
     },
   },
   // Saved settings: one that no longer reads is reset, and storage that takes nothing is told of.

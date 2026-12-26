@@ -35,6 +35,7 @@ import { glistRoot, studioHome } from './studio-places';
 import { githubRemotes, readRepositoryHead, type RepositoryHead } from './repository-head';
 import { checkShader } from './shader-check';
 import { isGlistEngine, isPublishedPlugin, track } from './metrics';
+import { cacheArguments, cacheFolder, cacheStats, cacheTakes, ccacheBuild, ccacheRuns, ccacheVersion, clearCache, configuredInclude, installCcache, installedCcache, removeCcache } from './build-cache';
 import { createRepairChecks } from './repair-checks';
 import { queryPattern } from './text-search';
 import { toolLanguage } from './tool-language';
@@ -677,6 +678,64 @@ const tellClangd = (): void => {
   compileCommandsChanged = false;
 };
 
+// The build cache (build-cache.ts), on unless Settings turned it off. When
+// ccache cannot be had or does not start, builds go without it until the
+// studio starts again or the setting is turned on again.
+let buildCacheOn = true;
+let buildCacheFailed = false;
+
+const ccacheInUse = async (): Promise<string | null> => {
+  const program = buildCacheOn && !buildCacheFailed ? installedCcache(studioHome()) : null;
+  return program && await ccacheRuns(program) ? program : null;
+};
+
+// Before a build: ccache downloaded the first time, and gone without when that
+// fails or it no longer starts, as when an antivirus took it away.
+const readyBuildCache = async (projectRoot: string, buildDirectory: string): Promise<void> => {
+  const build = ccacheBuild();
+  if (!buildCacheOn || buildCacheFailed || !build || !cacheTakes(studioHome(), projectRoot)) return;
+  const say = (text: string): void => sendToRenderer('build:output', `\n${text}\n`);
+  try {
+    if (installedCcache(studioHome())) {
+      if (!(await ccacheInUse())) {
+        await removeCcache(studioHome());
+        throw new Error(msg('buildCacheBlocked'));
+      }
+    } else {
+      say(msg('buildCacheInstalling').replace('{version}', ccacheVersion).replace('{size}', String(Math.max(1, Math.round(build.size / 1024 / 1024)))));
+      await installCcache(studioHome(), AbortSignal.timeout(30_000));
+    }
+  } catch (error) {
+    buildCacheFailed = true;
+    say(msg('buildCacheFailed').replace('{error}', error instanceof Error ? error.message : String(error)));
+    return;
+  }
+  // A folder built without it has the engine compiled differently, so once more.
+  const cmakeCache = await fs.readFile(path.join(buildDirectory, 'CMakeCache.txt'), 'utf8').catch(() => '');
+  if (cmakeCache && configuredInclude(cmakeCache) === null) say(msg('buildCacheFirst'));
+};
+
+const setBuildCache = (on: unknown): void => {
+  buildCacheOn = on !== false;
+  buildCacheFailed = false;
+};
+
+// For Help > Repair IDE.
+const buildCacheStatus = async (): Promise<GlistBuildCache> => {
+  const program = installedCcache(studioHome());
+  const runs = Boolean(program) && await ccacheRuns(program as string);
+  const kept = existsSync(cacheFolder(studioHome()));
+  const stats = kept && runs ? await cacheStats(studioHome(), program as string) : { size: 0, hits: 0, misses: 0 };
+  return { on: buildCacheOn, available: Boolean(ccacheBuild()), failed: buildCacheFailed || (Boolean(program) && !runs), kept, ...stats };
+};
+const clearBuildCache = async (): Promise<void> => {
+  const program = installedCcache(studioHome());
+  await clearCache(studioHome(), program);
+  // One that does not start is downloaded again with the next build.
+  if (program && !(await ccacheRuns(program))) await removeCcache(studioHome());
+  buildCacheFailed = false;
+};
+
 // CMake's configure step, which Build, Debug and configuring on a change share.
 const configure = async (projectRoot: string, buildType: BuildType, toolchain: Toolchain): Promise<number> => {
   const buildDirectory = buildDirectoryFor(projectRoot, buildType);
@@ -695,6 +754,7 @@ const configureIn = async (projectRoot: string, buildDirectory: string, buildTyp
     '-S', projectRoot, '-B', buildDirectory,
     `-DCMAKE_BUILD_TYPE=${buildType === 'Profile' ? 'RelWithDebInfo' : buildType}`, '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
     ...(buildType === 'Profile' ? ['-DENABLE_TRACY=ON'] : []),
+    ...await cacheArguments(studioHome(), buildDirectory, await ccacheInUse()),
   ];
   if (!existsSync(path.join(buildDirectory, 'CMakeCache.txt')) && toolchain.generator) args.push('-G', toolchain.generator);
   return runBuildCommand(toolchain.cmake, args, projectRoot, toolchain);
@@ -809,11 +869,18 @@ const configureAndBuild = async (buildType: BuildType = 'Release', purpose: Buil
   // configures from nothing and builds the engine too.
   const fresh = !existsSync(path.join(buildDirectory, 'CMakeCache.txt'));
   const timing = { outcome: 'start_failed', configure: 0, build: 0 };
+  let cache = 'none';
   let since = Date.now();
   const took = (): number => { const now = Date.now(); const spent = now - since; since = now; return spent; };
 
   sendToRenderer('build:status', { running: true, label: msg('configuring') });
   try {
+    if (buildType !== 'Web') {
+      await readyBuildCache(projectRoot, buildDirectory);
+      if (stopped()) { timing.outcome = 'stopped'; return { success: false, message: msg('stopped') }; }
+      cache = !buildCacheOn ? 'off' : await ccacheInUse() ? 'on' : 'failed';
+      took();
+    }
     const configureCode = await configure(projectRoot, buildType, toolchain);
     timing.configure = took();
     if (buildType === 'Release') await rememberConfiguration(projectRoot);
@@ -840,7 +907,7 @@ const configureAndBuild = async (buildType: BuildType = 'Release', purpose: Buil
   } finally {
     track('build', {
       purpose, build_type: buildType, outcome: timing.outcome, fresh, configure_ms: timing.configure, build_ms: timing.build,
-      jobs: availableParallelism(), target: chosenTarget ? 'chosen' : 'default',
+      jobs: availableParallelism(), target: chosenTarget ? 'chosen' : 'default', cache,
     });
     tellClangd();
     if (!stopped()) {
@@ -2080,6 +2147,9 @@ export const studio: Handlers = {
   setCustomEnvironment,
   setRunArguments,
   setAutoConfigure,
+  setBuildCache,
+  buildCacheStatus,
+  clearBuildCache,
   setHiddenFolders: setHiddenFolderList,
   startClangd,
   sendClangd: (message: unknown) => clangd.send(message),

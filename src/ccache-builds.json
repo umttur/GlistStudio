@@ -1,0 +1,12 @@
+{
+  "repository": "ccache/ccache",
+  "version": "4.14.4",
+  "builds": {
+    "darwin-arm64": { "file": "ccache-4.14.4-darwin.tar.gz", "sha256": "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72", "size": 2249858, "program": "ccache-4.14.4-darwin/ccache" },
+    "darwin-x64": { "file": "ccache-4.14.4-darwin.tar.gz", "sha256": "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72", "size": 2249858, "program": "ccache-4.14.4-darwin/ccache" },
+    "linux-arm64": { "file": "ccache-4.14.4-linux-aarch64-musl-static.tar.gz", "sha256": "9d0232495e07dc10ba498b33a3650db339b8970ed022f254af6d8270250be490", "size": 2053339, "program": "ccache-4.14.4-linux-aarch64-musl-static/ccache" },
+    "linux-x64": { "file": "ccache-4.14.4-linux-x86_64-musl-static.tar.gz", "sha256": "0bc8e7d2f7f23a9c31d824955d51e6b61eb4ffbe32ae2615696769d87c3a07a2", "size": 2133704, "program": "ccache-4.14.4-linux-x86_64-musl-static/ccache" },
+    "win32-arm64": { "file": "ccache-4.14.4-windows-aarch64.zip", "sha256": "e69a95ddc9772eb14dda60fd1e0cbb7b4b16f8a92f130654139f7f3edebc2b15", "size": 1324731, "program": "ccache-4.14.4-windows-aarch64/ccache.exe" },
+    "win32-x64": { "file": "ccache-4.14.4-windows-x86_64.zip", "sha256": "e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e", "size": 1864208, "program": "ccache-4.14.4-windows-x86_64/ccache.exe" }
+  }
+}
