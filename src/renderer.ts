@@ -4492,6 +4492,13 @@ formatOnSaveInput.addEventListener('change', () => {
 const autoConfigureInput = element<HTMLInputElement>('#auto-configure');
 autoConfigureInput.checked = ((): boolean => { try { return window.localStorage.getItem('glist-studio-auto-configure') !== 'off'; } catch { return true; } })();
 void window.glistAPI.setAutoConfigure(autoConfigureInput.checked);
+const buildCacheInput = element<HTMLInputElement>('#build-cache');
+buildCacheInput.checked = ((): boolean => { try { return window.localStorage.getItem('glist-studio-build-cache') !== 'off'; } catch { return true; } })();
+void window.glistAPI.setBuildCache(buildCacheInput.checked);
+buildCacheInput.addEventListener('change', () => {
+  try { window.localStorage.setItem('glist-studio-build-cache', buildCacheInput.checked ? 'on' : 'off'); } catch { /* Storage may be unavailable. */ }
+  void window.glistAPI.setBuildCache(buildCacheInput.checked);
+});
 void setUpDebuggerSettings();
 void setUpProfilerSettings();
 autoConfigureInput.addEventListener('change', () => {

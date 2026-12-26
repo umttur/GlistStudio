@@ -46,15 +46,15 @@ const fileHash = async (file: string): Promise<string> => {
 };
 
 // One file, from the first source that has it as pinned; the Tracy viewer
-// (tracy.ts) comes the same way. Progress says the bytes received so far.
+// (tracy.ts) and ccache (build-cache.ts) come the same way. Progress says the bytes received so far.
 export const downloadPinned = async (
-  sources: string[], entry: { file: string; sha256: string }, target: string, progress?: (received: number) => void,
+  sources: string[], entry: { file: string; sha256: string }, target: string, progress?: (received: number) => void, signal?: AbortSignal,
 ): Promise<void> => {
   if (await fileHash(target) === entry.sha256) return;
   const failures: string[] = [];
   for (const source of sources) {
     try {
-      const response = await fetch(source + entry.file, { headers: { 'User-Agent': 'Glist Studio' } });
+      const response = await fetch(source + entry.file, { headers: { 'User-Agent': 'Glist Studio' }, signal });
       if (!response.ok || !response.body) throw new Error(`answered ${response.status}`);
       const hash = createHash('sha256');
       const output = createWriteStream(target);
