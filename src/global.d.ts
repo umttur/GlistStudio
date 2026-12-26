@@ -376,6 +376,17 @@ interface GlistProjectInfo {
 interface GlistProcessResult {
   success: boolean;
   message: string;
+  // Nothing was built, for where the project is.
+  location?: GlistProjectLocation;
+}
+
+// What is wrong with where the open project is (project-location.ts).
+interface GlistProjectLocation {
+  message: string;
+  // It cannot be built from there; otherwise it can, with trouble.
+  blocks: boolean;
+  // What would help: a copy in myglistapps, or installing Glist Engine first.
+  remedy: 'copy' | 'install' | null;
 }
 
 // Where updating Glist Studio stands. "unavailable": this copy cannot update
@@ -479,6 +490,8 @@ interface GlistDebugStart {
   // The debugger is the GDB Settings installed, which can be installed again if it fails.
   installedDebugger?: boolean;
   message: string;
+  // Nothing was built, for where the project is.
+  location?: GlistProjectLocation;
   program?: string;
   cwd?: string;
   flavor?: 'lldb' | 'gdb';
@@ -871,6 +884,10 @@ interface Window {
     listProjects(): Promise<GlistProjectSummary[]>;
     // Null when it opened in another window: a new one, or the one that had it already.
     openProjectPath(root: string): Promise<GlistProjectInfo | null>;
+    // Null when the open project is somewhere it builds well.
+    projectLocation(): Promise<GlistProjectLocation | null>;
+    // Copies the open project into myglistapps, without what was built; the copy's folder.
+    copyProject(): Promise<string>;
     // What a window the main process made for a project opens first.
     windowProject(): Promise<GlistFirstProject | null>;
     newWindow(): Promise<void>;

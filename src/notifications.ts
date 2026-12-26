@@ -18,6 +18,8 @@ export interface Notice {
   // What failed, for Copy Details: an Error's stack goes into the report.
   error?: unknown;
   actions?: NoticeAction[];
+  // What it is about: a later notice about the same takes its place.
+  about?: string;
 }
 
 const host = document.createElement('div');
@@ -44,8 +46,15 @@ const copyButton = (error: ReportError): HTMLButtonElement => {
   return button;
 };
 
-export const notify = ({ text, kind = 'info', detail, error, actions = [] }: Notice): void => {
+// Takes down the notice about something that no longer matters.
+export const withdrawNotice = (about: string): void => host.querySelector(`[data-about="${about}"]`)?.remove();
+
+export const notify = ({ text, kind = 'info', detail, error, actions = [], about }: Notice): void => {
   const notice = document.createElement('div');
+  if (about) {
+    withdrawNotice(about);
+    notice.dataset.about = about;
+  }
   notice.className = `notice ${kind}`;
   const mark = document.createElement('span');
   mark.className = 'notice-icon';

@@ -35,6 +35,8 @@ export interface RepairHost {
   stopDebugging(): Promise<void>;
   showView(view: 'engine' | 'plugins'): void;
   installGlist(): void;
+  // Copies the project into myglistapps and opens the copy.
+  copyProject(): void;
   build(): void;
 }
 
@@ -193,6 +195,7 @@ export const setUpRepair = (host: RepairHost): Repair => {
     };
 
     const checks = makeChecks(host, {
+      close: () => view.close(),
       rebuildIndex: () => { void rebuildIndex(); },
       restartedBefore: () => restartedBefore,
       pageErrors: () => pageErrors,
@@ -266,10 +269,11 @@ export const setUpRepair = (host: RepairHost): Repair => {
   return { open, reload: () => reloadWindow(), restarting: () => restartingNow };
 };
 
-// The words on screen, in the language in use.
-const word = (key: string): string => t(key as TranslationKey);
+// The words on screen, in the language in use; what is not a key is said as it is.
+const word = (key: string): string => t(key as TranslationKey) ?? key;
 
 interface CheckHelpers {
+  close(): void;
   rebuildIndex(): void;
   restartedBefore(): number;
   pageErrors(): number;
@@ -417,14 +421,20 @@ const makeChecks = (host: RepairHost, helpers: CheckHelpers): RepairCheck[] => [
         return status.installed ? result('ok', [message('repairGlistInstalled')])
           : result('problem', [message('glistMissing')], [{ key: 'installGlist', run: host.installGlist }]);
       }
+      // Where the project is comes first: the engine may be there and the project out of its reach.
+      const location = await within(window.glistAPI.projectLocation(), 10000);
       const dependencies = await within(window.glistAPI.listDependencies(), 10000);
-      const engine = dependencies.find((entry) => entry.kind === 'engine' && !entry.exists);
+      const engine = location?.blocks ? undefined : dependencies.find((entry) => entry.kind === 'engine' && !entry.exists);
       const plugins = dependencies.filter((entry) => entry.kind === 'plugin' && !entry.exists).map((entry) => entry.name);
-      if (!engine && plugins.length === 0) return result('ok', [message('repairGlistOk')]);
+      const where = location ? [{ key: location.message }] : [];
+      if (!location?.blocks && !engine && plugins.length === 0) return result('ok', [message('repairGlistOk'), ...where]);
       return result('problem', [
+        ...where,
         ...(engine ? [message('repairEngineMissing', { path: engine.path })] : []),
         ...(plugins.length > 0 ? [message('repairPluginsMissing', { name: plugins.join(', ') })] : []),
       ], [
+        ...(location?.remedy === 'copy' ? [{ key: 'copyToWorkspace', run: () => { helpers.close(); host.copyProject(); } }] : []),
+        ...(location?.remedy === 'install' ? [{ key: 'installGlist', run: host.installGlist }] : []),
         ...(engine ? [{ key: 'repairShowEngine', run: () => host.showView('engine') }] : []),
         ...(plugins.length > 0 ? [{ key: 'repairShowPlugins', run: () => host.showView('plugins') }] : []),
       ]);

@@ -54,7 +54,7 @@ import { GitEditor } from './git-editor';
 import { describeDebugger, installGdb, setUpDebuggerSettings } from './debugger-settings';
 import { describeProfiler, installProfiler, refreshProfiler, setUpProfilerSettings } from './profiler-settings';
 import { GitPanel, type GitPanelView } from './git-panel';
-import { notify, type Notice } from './notifications';
+import { notify, withdrawNotice, type Notice } from './notifications';
 import { copyReport, errorMessage, ignorableError, setReportWindow } from './debug-report';
 import { errorText as errorLine } from './log';
 import { setUpProjectPicker } from './project-picker';
@@ -1705,6 +1705,7 @@ const debug = new Debugger({
     }
   },
   exited: (exitCode) => { debugExit = exitCode; },
+  misplaced: (location) => noticeLocation(location, 'error'),
   missingDebugger: () => notify({
     text: t('debuggerMissingNotice'), kind: 'error',
     actions: [{ label: t('installDebugger'), run: () => { void installGdb(); } }],
@@ -3288,6 +3289,7 @@ const askForStar = setUpStarPrompt(
 
 const openSelectedProject = async (selected: GlistProjectInfo): Promise<void> => {
   await debug.stop();
+  withdrawNotice('location');
   // The project left is kept as it was; the new one opens as it was left.
   saveSessionNow();
   restoringSession = true;
@@ -3316,6 +3318,7 @@ const openSelectedProject = async (selected: GlistProjectInfo): Promise<void> =>
   runArguments.projectChanged(selected.root, selected.name);
   try { if (session) await restoreSession(session); } finally { restoringSession = false; }
   void refreshProfiler();
+  void checkLocation(selected.root);
   void askForStar();
 };
 
@@ -3360,6 +3363,52 @@ const openProjectWith = async (open: () => Promise<GlistProjectInfo | null>): Pr
   } catch (error) {
     noticeFailed('projectOpenFailed', error);
   }
+};
+
+// Where the project is keeps it from building, or gets in the way
+// (project-location.ts): one notice, with what would help.
+const noticeLocation = (location: GlistProjectLocation, kind: 'info' | 'error'): void => notify({
+  text: location.blocks ? t('locationTitle') : location.message,
+  detail: location.blocks ? location.message : undefined,
+  kind,
+  about: 'location',
+  actions: location.remedy === 'copy' ? [{ label: t('copyToWorkspace'), run: () => { void copyProject(); } }]
+    : location.remedy === 'install' ? [{ label: t('installGlist'), run: () => { void showGlistInstaller(); } }] : [],
+});
+
+// Said as a project opens, before any work goes into it there. A synced folder
+// only slows builds, so that is said once for each project.
+const syncedKey = 'glist-studio-synced-told';
+const checkLocation = async (root: string): Promise<void> => {
+  const location = await window.glistAPI.projectLocation().catch((): null => null);
+  if (!location || activeProject?.root !== root) return;
+  if (!location.blocks) {
+    let told: string[] = [];
+    try { told = JSON.parse(window.localStorage.getItem(syncedKey) ?? '[]') as string[]; } catch { /* Told again. */ }
+    if (told.includes(root)) return;
+    window.localStorage.setItem(syncedKey, JSON.stringify([...told, root].slice(-50)));
+  }
+  noticeLocation(location, 'info');
+};
+
+// Copies the project into myglistapps, where it builds, and opens the copy.
+const copyProject = async (): Promise<void> => {
+  const from = activeProject;
+  if (!from || isStarting) return;
+  await whileStarting(async () => {
+    if (!(await saveProjectFiles())) return;
+    setProcessStatus(t('copyingProject'), true);
+    let copy = '';
+    try {
+      copy = await window.glistAPI.copyProject();
+    } catch (error) {
+      noticeFailed('projectCopyFailed', error);
+    }
+    setProcessStatus(t('ready'), false);
+    if (!copy) return;
+    await openProjectWith(() => window.glistAPI.openProjectPath(copy));
+    if (activeProject?.root === copy) notify({ text: t('projectCopied'), detail: t('projectCopiedDetail').replace('{path}', () => copy), kind: 'success' });
+  });
 };
 
 // Where a new Glist app's code starts: its canvas, gCanvas.h beside gCanvas.cpp,
@@ -3482,8 +3531,13 @@ let buildLog = '';
 let startingRun: OutputRun | null = null;
 let launchedRun: OutputRun | null = null;
 
-// A failed build says so, with the first compiler error and the way to it.
-const noticeBuildFailed = (message: string): void => {
+// A failed build says so, with the first compiler error and the way to it, or
+// what is wrong with where the project is.
+const noticeBuildFailed = ({ message, location }: GlistProcessResult): void => {
+  if (location) {
+    noticeLocation(location, 'error');
+    return;
+  }
   // eslint-disable-next-line no-control-regex
   const plain = buildLog.replace(/\x1b\[[0-9;]*m/g, '');
   const found = /((?:[A-Za-z]:)?[^\s:()'"<>]+\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx|inl)):(\d+)(?::\d+)?:\s*(?:fatal )?error:\s*(.+)/.exec(plain);
@@ -3515,7 +3569,7 @@ const buildProject = async (clean = false): Promise<void> => {
     appendOutput(result.message, result.success ? 'success' : 'error', run);
     outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
     setProcessStatus(t(result.success ? 'buildSucceeded' : 'buildFailed'), false, !result.success);
-    if (!result.success) noticeBuildFailed(result.message);
+    if (!result.success) noticeBuildFailed(result);
   });
 };
 
@@ -3535,7 +3589,7 @@ const runProject = async (): Promise<void> => {
     if (!result.success) {
       if (startingRun === run) startingRun = null;
       outputHistory.finish(run, run.stopRequested ? 'stopped' : 'failed');
-      noticeBuildFailed(result.message);
+      noticeBuildFailed(result);
     }
   });
 };
@@ -3565,7 +3619,7 @@ const profileProject = async (): Promise<void> => {
     } else if (result.noProfiler) {
       notify({ text: result.message, kind: 'error' });
     } else {
-      noticeBuildFailed(result.message);
+      noticeBuildFailed(result);
     }
   });
 };
@@ -3604,7 +3658,7 @@ const runInBrowser = async (): Promise<void> => {
         }],
       });
     } else {
-      noticeBuildFailed(result.message);
+      noticeBuildFailed(result);
     }
   });
 };
@@ -4564,6 +4618,7 @@ const repair = setUpRepair({
   stopDebugging: () => debug.stop(),
   showView: (view) => showView(view),
   installGlist: () => { void showGlistInstaller(); },
+  copyProject: () => { void copyProject(); },
   build: () => { void buildProject(); },
 });
 // View > Reload the Window, and Ctrl+R: as Repair IDE's, saving first and
