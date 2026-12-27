@@ -25,7 +25,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # An Intel Mac, since GitHub runs short of arm64 ones, which
+        # macos-latest is, and these checks then wait or never run.
+        os: [ubuntu-latest, windows-latest, macos-26-intel]
     env:
       # The tests need Node, not Electron; its download would only take time.
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'

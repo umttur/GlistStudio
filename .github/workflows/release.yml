@@ -62,8 +62,12 @@ jobs:
         # maker is a maker's name in forge.config.ts, so the one configured there,
         # icons and all, makes it; a package name would make a plain one.
         include:
+          # Only a Mac can merge the two halves, sign them and make the disk
+          # image. An Intel one, since GitHub runs short of arm64 Macs, which
+          # macos-latest is, and a job that gets no machine fails and holds
+          # back every platform's build.
           - name: macOS universal
-            os: macos-latest
+            os: macos-26-intel
             platform: darwin
             arch: universal
             maker: dmg
