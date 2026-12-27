@@ -25,6 +25,7 @@ export const desktopSystem = (): DesktopSystem => (process.platform === 'win32' 
 
 const startSourceName = 'glist-studio-start.cpp';
 const resourceName = 'glist-studio-app.rc';
+const manifestName = 'glist-studio-app.manifest';
 const includeName = 'glist-studio-export.cmake';
 
 // Glist Engine looks for the assets in the folder the app is started in, which
@@ -40,8 +41,9 @@ __attribute__((constructor(101))) static void glistStudioStart() {
 	wchar_t* name = wcsrchr(folder, L'\\\\');
 	if(name == nullptr) return;
 	name[1] = 0;
-	// The engine reads its folder in the computer's code page; with letters that
-	// page lacks, it gets the folder's short name, which has none of them.
+	// The engine reads its folder in the app's code page: UTF-8, by the manifest,
+	// from Windows 10 1903 on. Before it the computer's, and with letters that page
+	// lacks the folder's short name, when it has one.
 	BOOL lost = FALSE;
 	if(GetACP() != CP_UTF8) WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, folder, -1, nullptr, 0, nullptr, &lost);
 	static wchar_t brief[32768];
@@ -112,6 +114,8 @@ function(glist_studio_export)
 	if(WIN32)
 		if(GLIST_STUDIO_WINDRES)
 			target_sources("\${APP_NAME}" PRIVATE "\${CMAKE_BINARY_DIR}/${resourceName}")
+			# LLVM's windres does not read the code page in the file.
+			set_source_files_properties("\${CMAKE_BINARY_DIR}/${resourceName}" TARGET_DIRECTORY "\${APP_NAME}" PROPERTIES COMPILE_OPTIONS "--codepage=65001")
 		endif()
 		if(NOT GLIST_STUDIO_CONSOLE)
 			set_target_properties("\${APP_NAME}" PROPERTIES WIN32_EXECUTABLE ON)
@@ -126,13 +130,27 @@ cmake_language(DEFER DIRECTORY "\${CMAKE_SOURCE_DIR}" CALL glist_studio_export)
 `;
 const resourceText = (text: string): string => text.replace(/["\\]/g, (character) => (character === '"' ? '""' : '\\\\'));
 
-// The app's icon and its version, as Windows shows them.
+// UTF-8 as the app's code page, so its assets are found in a folder of any name.
+const manifest = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+	<trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+		<security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security>
+	</trustInfo>
+	<application xmlns="urn:schemas-microsoft-com:asm.v3">
+		<windowsSettings><activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage></windowsSettings>
+	</application>
+</assembly>
+`;
+
+// The app's icon, its manifest and its version, as Windows shows them.
 const resourceSource = (settings: GlistExportSettings, icon: boolean): string => {
   const [major = 0, minor = 0, patch = 0] = settings.version.split('.').map(Number);
   const numbers = `${major},${minor},${patch},${Math.min(settings.build, 65535)}`;
   const value = (name: string, text: string): string => `\t\t\tVALUE "${name}", "${resourceText(text)}\\0"\n`;
   return `#pragma code_page(65001)
-${icon ? '1 ICON "glist-studio-app.ico"\n' : ''}1 VERSIONINFO
+LANGUAGE 9, 1
+${icon ? '1 ICON "glist-studio-app.ico"\n' : ''}1 24 "${manifestName}"
+1 VERSIONINFO
 FILEVERSION ${numbers}
 PRODUCTVERSION ${numbers}
 FILEOS 0x40004
@@ -162,6 +180,7 @@ export const exportConfigureArgs = async (buildDirectory: string, settings: Glis
   await fs.mkdir(buildDirectory, { recursive: true });
   const icon = icoFile(icons);
   if (icon) await writeChanged(path.join(buildDirectory, 'glist-studio-app.ico'), icon);
+  await writeChanged(path.join(buildDirectory, manifestName), manifest);
   await writeChanged(path.join(buildDirectory, resourceName), resourceSource(settings, Boolean(icon)));
   await writeChanged(path.join(buildDirectory, startSourceName), startSource);
   await writeChanged(path.join(buildDirectory, includeName), exportInclude(cache));

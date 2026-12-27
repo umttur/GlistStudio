@@ -294,14 +294,15 @@ int main() {
     if (!windows) assert.match(plain.minimum, /^\d+\.\d+/);
 
     // Elsewhere, with what it was built with gone, started from another folder, on a PATH with only the system's.
-    renameSync(at(app, '_export'), at('taşındı ığ'));
+    // Windows gives this folder no short name, and its code page may lack the letters.
+    renameSync(at(app, '_export'), at('İğne'));
     rmSync(at(app), { recursive: true });
     const environment = windows ? { SystemRoot: process.env.SystemRoot, PATH: path.join(process.env.SystemRoot, 'System32') } : { PATH: '/usr/bin:/bin' };
     const start = (file) => {
       const { status, stdout, stderr, error } = spawnSync(file, [], { cwd: path.parse(root).root, env: environment, encoding: 'utf8' });
       assert.equal(stdout?.trim(), 'found 42', `${file}: ${status} ${stderr} ${error ?? ''}`);
     };
-    const moved = (file) => at('taşındı ığ', path.relative(at(app, '_export'), file));
+    const moved = (file) => at('İğne', path.relative(at(app, '_export'), file));
     const name = windows ? 'Sarki & Oyun' : 'Şarkı & Oyun';
     start(path.join(moved(plain.app), windows ? `${name}.exe` : name));
     assert.deepEqual(readdirSync(path.join(moved(plain.app), 'assets')).sort(), ['files', 'fonts'], 'folders stay, empty too');
