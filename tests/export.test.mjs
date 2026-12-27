@@ -6,7 +6,7 @@ import path from 'node:path';
 import { deflateSync, crc32 } from 'node:zlib';
 import { icnsFile, icoFile, readIconSizes } from '../src/app-icon.ts';
 import { exportConfigureArgs, exportDesktop, exportWeb, MissingLibraries, windowsLibraries } from '../src/app-export.ts';
-import { exportSettings, fileNameOf, plainFileName, readExportSettings, saveExportSettings, settingsProblem, startsWithoutWindow } from '../src/export-settings.ts';
+import { exportSettings, fileNameOf, plainFileName, readExportSettings, saveExportSettings, settingsProblem, startOrientation, startsWithoutWindow } from '../src/export-settings.ts';
 import { isLinuxSystemLibrary, isWindowsOwn, newest, peImports, readLdd, readOtool } from '../src/native-libraries.ts';
 import { zipFolder } from '../src/zip-file.ts';
 
@@ -75,11 +75,14 @@ try {
   assert.equal(startsWithoutWindow('gStartEngine(new gApp(argc, argv), "Glist, App", G_WINDOWMODE_APP, 1280, 720);'), false);
   assert.equal(startsWithoutWindow('// gStartEngine(app, "x", true);\ngStartEngine(app, "a,\\"b", G_WINDOWMODE_APP, 1, 2);'), false, 'not a commented-out one');
   assert.equal(startsWithoutWindow('int main() {}'), false);
+  assert.equal(startOrientation('gStartEngine(new gApp(argc, argv), "Glist, App", G_WINDOWMODE_APP, 1280, 720);'), 'landscape');
+  assert.equal(startOrientation('gStartEngine(new gApp(), "a", G_WINDOWMODE_APP, 720, 1280);\n#else\ngStartEngine(app, "a", G_WINDOWMODE_APP, 1280, 720);'), 'portrait', 'the first, which is Android\'s in Glist\'s template');
+  assert.equal(startOrientation('gStartEngine(app, "a", G_WINDOWMODE_APP, width, height);'), 'any');
 
   write('App/CMakeLists.txt', 'set(APP_NAME Neon_Dodger2)\n');
   write('App/src/main.cpp', 'gStartEngine(new gApp(argc, argv), "x", G_LOOPMODE_NORMAL);');
   const guessed = await readExportSettings(at('App'));
-  assert.deepEqual(guessed, { name: 'Neon Dodger2', id: 'com.example.neondodger2', version: '1.0', build: 1, console: true });
+  assert.deepEqual(guessed, { name: 'Neon Dodger2', id: 'com.example.neondodger2', version: '1.0', build: 1, console: true, orientation: 'any', fullscreen: true, permissions: ['internet'] });
   assert.equal(settingsProblem(guessed), null);
   assert.equal(settingsProblem(await readExportSettings(at())), null, 'a folder without a project still has usable ones');
   for (const [field, values] of Object.entries({
@@ -87,8 +90,9 @@ try {
     id: ['', 'game', 'com.', 'com..game', 'com.my game', 'com.1game', 'com.şirket.oyun', 'com.my-game', 'com.my_game'],
     version: ['', '1.', 'v1', '1.0.0.0', '1.70000', '1.0-beta'],
     build: [0, -1, 1.5, Number.NaN, 2_100_000_001],
+    permissions: [['bluetooth'], ['android.permission.'], ['android.permission.A" />']],
   })) for (const value of values) assert.equal(settingsProblem({ ...guessed, [field]: value }), field, `${field}: ${value}`);
-  assert.equal(settingsProblem({ ...guessed, name: 'Şarkı & "Oyun"', id: 'com.Company.game2', version: '10.2.3', build: 7 }), null);
+  assert.equal(settingsProblem({ ...guessed, name: 'Şarkı & "Oyun"', id: 'com.Company.game2', version: '10.2.3', build: 7, permissions: ['camera', 'android.permission.BLUETOOTH_CONNECT'] }), null);
 
   // What something else keeps in the file stays, and what is not of its kind is guessed.
   write('App/export.json', '{ "version": "2.1", "build": "x", "later": { "a": 1 } }');
@@ -96,12 +100,13 @@ try {
   assert.deepEqual([read.version, read.build, read.console], ['2.1', 1, true]);
   await saveExportSettings(at('App'), { ...read, name: 'Oyun', build: 3 });
   assert.deepEqual(JSON.parse(readFileSync(at('App/export.json'), 'utf8')), {
-    version: '2.1', build: 3, later: { a: 1 }, name: 'Oyun', id: 'com.example.neondodger2', console: true,
+    version: '2.1', build: 3, later: { a: 1 }, name: 'Oyun', id: 'com.example.neondodger2', console: true, orientation: 'any', fullscreen: true, permissions: ['internet'],
   });
   write('App/export.json', '{ "version": ');
   await assert.rejects(readExportSettings(at('App')), /export\.json/);
   await assert.rejects(saveExportSettings(at('App'), read), undefined, 'a file with a mistake in it is not written over');
   assert.deepEqual(exportSettings(null, guessed), guessed);
+  assert.deepEqual(exportSettings({ permissions: [' camera ', 'camera', 3, ''], orientation: 'sideways' }, guessed), { ...guessed, permissions: ['camera'] });
 
   assert.equal(fileNameOf('Neon: Dodger?'), 'Neon Dodger');
   assert.equal(fileNameOf(' ../up '), 'up');

@@ -1,7 +1,9 @@
 // Run > Export: the form starts with what the project says, says what is wrong with an app ID,
 // saves the settings with the project, takes a new icon, and opens again with all of it; for the
 // web, without Emscripten, it says so. The build itself fails here, since the engine is a
-// stand-in, and is told as a failed build is. tests/export.test.mjs exports real programs.
+// stand-in, and is told as a failed build is. For Android it asks for more, says which of
+// Google's tools is missing, and with stand-ins for them exports, with a key it makes and a
+// password that goes nowhere but to them. tests/export.test.mjs exports real programs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { artifacts, e2e, glistApp } from '../common.mjs';
@@ -16,7 +18,7 @@ await e2e({
     });
   },
 }, async (t) => {
-  const { page } = t;
+  const { page, w } = t;
   const root = t.project('ExportApp');
   const saved = () => JSON.parse(fs.readFileSync(path.join(root, 'export.json'), 'utf8'));
   const field = (id) => page.locator(`#export-${id}`);
@@ -45,7 +47,7 @@ await e2e({
   await t.eventually('the new icon shows', () => field('icon').getAttribute('src'), (source) => Boolean(source));
   await field('save').click();
   await t.eventually('saved, the dialog closes', closed, Boolean);
-  t.check('with the project', JSON.stringify(saved()) === JSON.stringify({ name: 'Şarkı & Oyun', id: 'com.glist.oyun', version: '1.2', build: 7, console: false }));
+  t.check('with the project', JSON.stringify(saved()) === JSON.stringify({ name: 'Şarkı & Oyun', id: 'com.glist.oyun', version: '1.2', build: 7, console: false, orientation: 'any', fullscreen: true, permissions: ['internet'] }));
   t.check('and the icon is the app\'s own', fs.readFileSync(path.join(root, 'assets', 'images', 'appicon', 'icon.png')).subarray(1, 4).toString() === 'PNG');
 
   await opened();
@@ -62,4 +64,94 @@ await e2e({
   await field('go').click();
   await t.eventually('an export that does not build is told as a failed build', notices, (texts) => texts.some((text) => /Build failed/i.test(text)), 30000);
   t.check('and exports nothing', !fs.existsSync(path.join(root, '_export')));
+
+  // ---- For Android
+  const dismiss = async () => {
+    const close = page.locator('.notice .notice-close');
+    while (await close.count() > 0) await close.first().click({ timeout: 2000 }).catch(() => undefined);
+  };
+  const box = (value) => page.locator(`.export-permissions input[value="${value}"]`);
+  await dismiss();
+  await opened();
+  t.check('a phone\'s settings show for phones only', !(await field('orientation').isVisible()));
+  await page.locator('.export-target', { has: page.locator('input[value="android"]') }).click();
+  t.check('and then do', await field('orientation').isVisible() && await box('internet').isChecked() && !(await field('console').isVisible()));
+  await page.screenshot({ path: path.join(artifacts, 'android.png') });
+  await field('orientation').selectOption('portrait');
+  await box('camera').check();
+  await field('other-permissions').fill('bluetooth');
+  await field('save').click();
+  await t.eventually('a permission that is none, said in the dialog', () => field('message').innerText(), (text) => /full names/.test(text));
+  await field('other-permissions').fill('android.permission.BLUETOOTH_CONNECT');
+  await field('go').click();
+  await t.eventually('without the Android SDK, it says so', notices, (texts) => texts.some((text) => /Android SDK.*was not found/s.test(text)), 10000);
+  t.check('and offers Android Studio', await page.locator('.notice button', { hasText: 'Get Android Studio' }).count() > 0);
+  t.check('saved with the project', JSON.stringify([saved().orientation, saved().permissions]) === JSON.stringify(['portrait', ['internet', 'camera', 'android.permission.BLUETOOTH_CONNECT']]));
+
+  // Stand-ins where Android Studio puts its own: a java that writes down what Gradle was given and leaves
+  // what Gradle would, and a keytool that makes a file.
+  const mac = process.platform === 'darwin';
+  const sdk = mac ? path.join(w.home, 'Library', 'Android', 'sdk') : path.join(w.home, 'Android', 'Sdk');
+  fs.mkdirSync(path.join(sdk, 'platforms'), { recursive: true });
+  const jdk = mac ? path.join(w.home, 'Applications', 'Android Studio.app', 'Contents', 'jbr', 'Contents', 'Home') : path.join(w.home, 'android-studio', 'jbr');
+  fs.mkdirSync(path.join(jdk, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(jdk, 'release'), 'JAVA_VERSION="21.0.6"\n');
+  const given = path.join(w.root, 'given.txt');
+  fs.writeFileSync(path.join(jdk, 'bin', 'java'), `#!/bin/sh
+echo "$PWD|$*|$GLIST_STUDIO_KEY_FILE|$GLIST_STUDIO_KEY_ALIAS|$GLIST_STUDIO_KEY_PASSWORD" > '${given}'
+mkdir -p app/build/outputs/apk/release app/build/outputs/bundle/release
+echo apk > app/build/outputs/apk/release/app-release.apk
+echo aab > app/build/outputs/bundle/release/app-release.aab
+echo 'C/C++: [1/1] Building CXX object main.cpp.o'
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(jdk, 'bin', 'keytool'), `#!/bin/sh
+while [ $# -gt 0 ]; do
+	case "$1" in -genkeypair) make=1 ;; -keystore) file="$2" ;; esac
+	shift
+done
+[ -z "$make" ] || echo key > "$file"
+`, { mode: 0o755 });
+
+  await dismiss();
+  await opened();
+  t.check('Android stays chosen', await field('orientation').isVisible() && await field('orientation').inputValue() === 'portrait');
+  await field('go').click();
+  await t.eventually('without gipAndroid, it says so', notices, (texts) => texts.some((text) => /gipAndroid.*is not in glistplugins/.test(text)), 10000);
+  t.check('and offers it', await page.locator('.notice button', { hasText: 'Install gipAndroid' }).count() > 0);
+  fs.mkdirSync(path.join(w.plugins, 'gipAndroid'), { recursive: true });
+  fs.writeFileSync(path.join(w.plugins, 'gipAndroid', 'CMakeLists.txt'), '');
+
+  await dismiss();
+  await opened();
+  await field('go').click();
+  await t.eventually('with them, it exports with the test key', notices, (texts) => texts.some((text) => /Oyun 1\.2 test\.apk.*test key/s.test(text)), 30000);
+  t.check('where exports go', fs.existsSync(path.join(root, '_export', 'Android', 'Şarkı & Oyun 1.2 test.apk')));
+  t.check('through a project of its own', fs.readFileSync(given, 'utf8').startsWith(`${path.join(root, '_build', 'Android')}|`));
+  t.check('with the icon', fs.existsSync(path.join(root, '_build', 'Android', 'app', 'res', 'mipmap-xxxhdpi', 'ic_launcher.png'))
+    && /#ff0000/.test(fs.readFileSync(path.join(root, '_build', 'Android', 'app', 'res', 'values', 'app.xml'), 'utf8')));
+  await t.eventually('the compiler\'s lines as they are', () => page.locator('#output').innerText(), (text) => /^\[1\/1\] Building CXX/m.test(text));
+
+  await dismiss();
+  await opened();
+  t.check('no key of one\'s own is asked for yet', !(await field('key-file').isVisible()));
+  await field('signing').selectOption('own');
+  await field('go').click();
+  t.check('without a key file, it does not start', await page.locator('#export-dialog[open]').count() === 1);
+  await field('key-password').fill('short');
+  await field('new-key').click();
+  await t.eventually('a password too short for a key', () => field('message').innerText(), (text) => /6 or more/.test(text));
+  await field('key-password').fill('correct horse');
+  await field('new-key').click();
+  const key = path.join(w.glist, 'keys', 'com.glist.oyun.keystore');
+  await t.eventually('a new key is made in the Glist folder', () => field('key-file').inputValue(), (value) => value === key);
+  await page.screenshot({ path: path.join(artifacts, 'key.png') });
+  await field('go').click();
+  await t.eventually('and the app signed with it', notices, (texts) => texts.some((text) => /Oyun 1\.2\.aab.*signed with your key/s.test(text)), 30000);
+  t.check('Gradle is given the key and its password', fs.readFileSync(given, 'utf8').includes(`bundleRelease|${key}|upload|correct horse`));
+  t.check('the password is not in the output', !(await page.locator('#output').innerText()).includes('correct horse'));
+  t.check('nor kept anywhere', !fs.readFileSync(path.join(root, 'export.json'), 'utf8').includes('correct horse')
+    && !(await page.evaluate(() => JSON.stringify(window.localStorage))).includes('correct horse'));
+  await dismiss();
+  await opened();
+  t.check('the key is remembered, its password asked again', await field('key-file').inputValue() === key && await field('key-password').inputValue() === '');
 });

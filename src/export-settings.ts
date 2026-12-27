@@ -16,13 +16,19 @@ const versionPattern = /^\d{1,5}(\.\d{1,5}){0,2}$/;
 // What Android takes at most.
 const lastBuild = 2_100_000_000;
 
+// What an app may ask a phone for, by the names the form has, and any other of Android's by its own.
+export const phonePermissions = ['internet', 'vibration', 'camera', 'microphone', 'location'] as const;
+const androidPermission = /^[A-Za-z]\w*(\.[A-Za-z]\w*)+$/;
+const isPermission = (name: string): boolean => (phonePermissions as readonly string[]).includes(name) || androidPermission.test(name);
+
 // The first field that cannot be used, or null.
-export const settingsProblem = (settings: GlistExportSettings): 'name' | 'id' | 'version' | 'build' | null => {
+export const settingsProblem = (settings: GlistExportSettings): 'name' | 'id' | 'version' | 'build' | 'permissions' | null => {
   // eslint-disable-next-line no-control-regex
   if (!/[\p{L}\p{N}]/u.test(settings.name) || settings.name.length > 60 || /[\x00-\x1f\x7f]/.test(settings.name)) return 'name';
   if (!idPattern.test(settings.id) || settings.id.length > 150) return 'id';
   if (!versionPattern.test(settings.version) || settings.version.split('.').some((part) => Number(part) > 65535)) return 'version';
   if (!Number.isInteger(settings.build) || settings.build < 1 || settings.build > lastBuild) return 'build';
+  if (!settings.permissions.every(isPermission)) return 'permissions';
   return null;
 };
 
@@ -36,19 +42,23 @@ export const exportSettings = (value: unknown, defaults: GlistExportSettings): G
     name: text('name'), id: text('id'), version: text('version'),
     build: typeof given.build === 'number' ? given.build : defaults.build,
     console: typeof given.console === 'boolean' ? given.console : defaults.console,
+    orientation: ['landscape', 'portrait', 'any'].includes(given.orientation as string) ? given.orientation as GlistExportSettings['orientation'] : defaults.orientation,
+    fullscreen: typeof given.fullscreen === 'boolean' ? given.fullscreen : defaults.fullscreen,
+    permissions: Array.isArray(given.permissions)
+      ? [...new Set(given.permissions.filter((name): name is string => typeof name === 'string').map((name) => name.trim()).filter(Boolean))] : defaults.permissions,
   };
 };
 
-// Whether the app is a console one: gStartEngine() without a window takes the
-// app, its name and a loop mode only.
-export const startsWithoutWindow = (code: string): boolean => {
+// What the app starts the engine with: the arguments of its first gStartEngine().
+export const startArguments = (code: string): string[] => {
   const plain = code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
   const start = /\bgStartEngine\s*\(/.exec(plain);
-  if (!start) return false;
+  if (!start) return [];
   let depth = 1;
   let quote = '';
-  let commas = 0;
-  for (let at = start.index + start[0].length; at < plain.length && depth > 0; at += 1) {
+  let from = start.index + start[0].length;
+  const found: string[] = [];
+  for (let at = from; at < plain.length; at += 1) {
     const character = plain[at];
     if (quote) {
       if (character === '\\') at += 1;
@@ -56,16 +66,34 @@ export const startsWithoutWindow = (code: string): boolean => {
     } else if (character === '"' || character === "'") quote = character;
     else if ('([{'.includes(character)) depth += 1;
     else if (')]}'.includes(character)) depth -= 1;
-    else if (character === ',' && depth === 1) commas += 1;
+    if (depth === 0 || (character === ',' && depth === 1 && !quote)) {
+      found.push(plain.slice(from, at).trim());
+      from = at + 1;
+    }
+    if (depth === 0) return found;
   }
-  return depth === 0 && commas === 2;
+  return [];
+};
+
+// Whether the app is a console one: without a window, gStartEngine() takes the
+// app, its name and a loop mode only.
+export const startsWithoutWindow = (code: string): boolean => startArguments(code).length === 3;
+
+// How a phone is held for the app, by the shape of its window.
+export const startOrientation = (code: string): GlistExportSettings['orientation'] => {
+  const [width, height] = startArguments(code).slice(3, 5).map(Number);
+  return width > height ? 'landscape' : width < height ? 'portrait' : 'any';
 };
 
 const defaultSettings = (projectRoot: string): GlistExportSettings => {
   const read = (...file: string[]): string => { try { return readFileSync(path.join(projectRoot, ...file), 'utf8'); } catch { return ''; } };
   const name = (appName(read('CMakeLists.txt')) ?? path.basename(projectRoot)).replace(/_+/g, ' ').trim() || 'Glist App';
   const word = name.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').toLowerCase().replace(/^\d+/, '');
-  return { name, id: `com.example.${word || 'app'}`, version: '1.0', build: 1, console: startsWithoutWindow(read('src', 'main.cpp')) };
+  const main = read('src', 'main.cpp');
+  return {
+    name, id: `com.example.${word || 'app'}`, version: '1.0', build: 1, console: startsWithoutWindow(main),
+    orientation: startOrientation(main), fullscreen: true, permissions: ['internet'],
+  };
 };
 
 export const readExportSettings = async (projectRoot: string): Promise<GlistExportSettings> => {

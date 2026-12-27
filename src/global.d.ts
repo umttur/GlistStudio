@@ -185,6 +185,22 @@ interface GlistExportSettings {
   build: number;
   // Without a window: Windows shows its console, and macOS gets a program instead of an .app.
   console: boolean;
+  // On phones: how they are held, whether the bar with the clock is hidden, and
+  // what the app may ask for (phonePermissions, or an Android permission's full name).
+  orientation: 'landscape' | 'portrait' | 'any';
+  fullscreen: boolean;
+  permissions: string[];
+}
+
+type GlistExportTarget = 'desktop' | 'web' | 'android';
+
+// The key an app for Android is signed with, in a keystore file.
+interface GlistSigningKey {
+  file: string;
+  alias: string;
+  password: string;
+  // The key's own, in a keystore where it is another.
+  keyPassword?: string;
 }
 
 interface GlistExportState {
@@ -195,8 +211,9 @@ interface GlistExportState {
   icon: string | null;
 }
 
-// What a web build needs may be missing, as for Run in Browser.
+// What a web build needs may be missing, as for Run in Browser, and Google's tools for Android.
 interface GlistExportResult extends GlistWebRun {
+  missingAndroid?: boolean;
   // The archive, or the app when there is none, to show in its folder.
   folder?: string;
   // The build failed, rather than what comes after it.
@@ -526,7 +543,7 @@ interface GlistProfileStart extends GlistProcessResult {
 interface GlistWebRun extends GlistProcessResult {
   url?: string;
   missingEmscripten?: boolean;
-  missingPlugin?: boolean;
+  missingPlugin?: 'gipWebGL' | 'gipAndroid';
 }
 
 // Microsoft Defender and the Glist folder (defender.ts), on Windows only.
@@ -996,7 +1013,10 @@ interface Window {
     // Checked, then saved in the project's export.json, with a new icon, a PNG in base64, when there is one.
     setExportSettings(settings: GlistExportSettings, icon?: string): Promise<GlistExportSettings>;
     // Built and packed into the project's _export folder; the app's icon as PNGs in base64 by size.
-    exportProject(target: 'desktop' | 'web', icons: Record<number, string>): Promise<GlistExportResult>;
+    // For Android, the color behind the icon, as #rrggbb, and the key to sign with, or the one for testing.
+    exportProject(target: GlistExportTarget, icons: Record<number, string>, iconColor?: string, key?: GlistSigningKey): Promise<GlistExportResult>;
+    // A new key for the open project's app, in the Glist folder's keys folder; its file.
+    createSigningKey(alias: string, password: string): Promise<string>;
     // Whether agents the Agent tab starts get Glist Engine's tools (agent-tools.ts); what is set now.
     setAgentTools(on: boolean): Promise<boolean>;
     // What this window's editor shows now, for the agents' editor_context tool (editor-context.ts).
