@@ -175,6 +175,34 @@ interface GlistPluginList {
   problems?: string[];
 }
 
+// What an exported app is called and known by (export-settings.ts), in the project's export.json.
+interface GlistExportSettings {
+  name: string;
+  // Reverse-domain, such as com.company.game: what systems and stores know the app by.
+  id: string;
+  version: string;
+  // Goes up with each release of the same version.
+  build: number;
+  // Without a window: Windows shows its console, and macOS gets a program instead of an .app.
+  console: boolean;
+}
+
+interface GlistExportState {
+  settings: GlistExportSettings;
+  // This computer's system, which an app can be exported for here.
+  system: 'Windows' | 'macOS' | 'Linux';
+  // The app's icon file, if it has one.
+  icon: string | null;
+}
+
+// What a web build needs may be missing, as for Run in Browser.
+interface GlistExportResult extends GlistWebRun {
+  // The archive, or the app when there is none, to show in its folder.
+  folder?: string;
+  // The build failed, rather than what comes after it.
+  unbuilt?: boolean;
+}
+
 // A plugin source added beside GlistPlugins (plugin-sources.ts).
 interface GlistPluginSource {
   address: string;
@@ -963,6 +991,12 @@ interface Window {
     runInBrowser(): Promise<GlistWebRun>;
     // Emscripten into Glist Studio's folder, its output in the Output panel.
     installEmscripten(): Promise<GlistProcessResult>;
+    // Run > Export: the open project's settings, saved ones or a guess from its CMakeLists.txt.
+    exportState(): Promise<GlistExportState>;
+    // Checked, then saved in the project's export.json, with a new icon, a PNG in base64, when there is one.
+    setExportSettings(settings: GlistExportSettings, icon?: string): Promise<GlistExportSettings>;
+    // Built and packed into the project's _export folder; the app's icon as PNGs in base64 by size.
+    exportProject(target: 'desktop' | 'web', icons: Record<number, string>): Promise<GlistExportResult>;
     // Whether agents the Agent tab starts get Glist Engine's tools (agent-tools.ts); what is set now.
     setAgentTools(on: boolean): Promise<boolean>;
     // What this window's editor shows now, for the agents' editor_context tool (editor-context.ts).

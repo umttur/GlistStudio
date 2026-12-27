@@ -301,6 +301,45 @@
         </div>
       </dialog>
 
+      <dialog id="export-dialog" class="studio-dialog export-dialog">
+        <form method="dialog" id="export-form">
+          <h2 data-i18n="export">Export</h2>
+          <div class="export-targets" role="radiogroup" aria-labelledby="export-target-label">
+            <span id="export-target-label" class="export-label" data-i18n="exportTarget">Export for</span>
+            <label class="export-target"><input type="radio" name="export-target" value="desktop" checked /><strong data-i18n="exportHere">This computer</strong><span id="export-system"></span></label>
+            <label class="export-target"><input type="radio" name="export-target" value="web" /><strong data-i18n="exportWeb">Web</strong><span>WebAssembly</span></label>
+          </div>
+          <p id="export-hint" class="dialog-hint"></p>
+          <div class="export-app">
+            <div class="export-icon">
+              <span class="export-label" data-i18n="exportIcon">Icon</span>
+              <img id="export-icon" alt="" />
+              <button type="button" id="export-change-icon" data-i18n="exportChangeIcon" title="Square, 1024 pixels wide at best. The app's window has it too." data-i18n-title="exportIconHint">Change...</button>
+              <input id="export-icon-file" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+            </div>
+            <div class="export-names">
+              <label for="export-name" data-i18n="exportName">Name</label>
+              <input id="export-name" type="text" maxlength="60" autocomplete="off" required />
+              <label for="export-id" data-i18n="exportId">App ID</label>
+              <input id="export-id" type="text" maxlength="150" autocomplete="off" spellcheck="false" required />
+            </div>
+          </div>
+          <p class="dialog-hint" data-i18n="exportIdHint">What systems and stores know the app by, such as com.company.game. Keep it the same once the app is out.</p>
+          <div class="export-versions">
+            <div><label for="export-version" data-i18n="exportVersion">Version</label><input id="export-version" type="text" autocomplete="off" spellcheck="false" required /></div>
+            <div><label for="export-build" data-i18n="exportBuild">Build number</label><input id="export-build" type="number" min="1" max="2100000000" step="1" required /></div>
+          </div>
+          <label class="checkbox-row" id="export-console-row"><input id="export-console" type="checkbox" /><span data-i18n="exportConsole">A console app, without a window</span></label>
+          <p class="dialog-hint" data-i18n="exportSettingsHint">Saved with the project, in export.json.</p>
+          <p id="export-message" class="dialog-error" role="alert"></p>
+          <div class="dialog-actions">
+            <button type="button" id="export-cancel" data-i18n="cancel">Cancel</button>
+            <button type="button" id="export-save" data-i18n="save">Save</button>
+            <button type="submit" id="export-go" class="primary" data-i18n="export">Export</button>
+          </div>
+        </form>
+      </dialog>
+
       <dialog id="plugin-sources-dialog" class="studio-dialog plugin-sources-dialog">
         <form method="dialog" id="plugin-source-form">
           <h2 data-i18n="pluginSources">Plugin Sources</h2>

@@ -161,12 +161,12 @@ GLIST_STUDIO_PROMPT="$1" MSYS2_ARG_CONV_EXCL='*' MSYS_NO_PATHCONV=1 exec powersh
 `;
 };
 
-// What the watch leaves out, by path in the project: the build, clangd's index
+// What the watch leaves out, by path in the project: the build and exports, clangd's index
 // (in _build or .cache), node_modules, and Git's objects and logs, which change
 // by the thousand without telling the Commit view or the explorer anything. In
 // a repository's own folder kept apart from the project, its objects and logs.
 export const ignoredInProject = (relative: string): boolean =>
-  /^(_build|node_modules|\.cache)([\\/]|$)|(^|[\\/])\.git[\\/](objects|logs)([\\/]|$)/.test(relative);
+  /^(_build|_export|node_modules|\.cache)([\\/]|$)|(^|[\\/])\.git[\\/](objects|logs)([\\/]|$)/.test(relative);
 export const ignoredInGitDir = (relative: string): boolean => /^(objects|logs)([\\/]|$)/.test(relative);
 
 export const createGitService = (context: GitContext) => {

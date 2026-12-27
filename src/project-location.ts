@@ -102,7 +102,7 @@ export const copyProject = async (projectRoot: string, projects: string): Promis
     try {
       await fs.cp(source, target, {
         recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE,
-        filter: (entry) => entry !== path.join(source, '_build'),
+        filter: (entry) => entry !== path.join(source, '_build') && entry !== path.join(source, '_export'),
       });
       return target;
     } catch (error) {

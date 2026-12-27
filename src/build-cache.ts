@@ -177,6 +177,22 @@ export const configuredInclude = (cmakeCache: string): 'cache' | 'other' | null 
   return include.split(/[\\/]/).pop() === cacheIncludeName ? 'cache' : 'other';
 };
 
+// The file a build folder's CMake reads for the cache, as CMake writes paths.
+const writeCacheInclude = async (home: string, buildDirectory: string, program: string): Promise<string> => {
+  const file = path.join(buildDirectory, cacheIncludeName);
+  const text = cacheInclude(program, cacheFolder(home));
+  if (await fs.readFile(file, 'utf8').catch(() => '') !== text) {
+    await fs.mkdir(buildDirectory, { recursive: true });
+    await fs.writeFile(file, text, 'utf8');
+  }
+  return file.split('\\').join('/');
+};
+
+// The same for a build with a CMAKE_PROJECT_INCLUDE of the studio's own, which
+// includes it (app-export.ts); null to build without the cache.
+export const cacheIncludeFile = async (home: string, buildDirectory: string, program: string | null): Promise<string | null> =>
+  (program && cacheTakes(home, buildDirectory) ? writeCacheInclude(home, buildDirectory, program) : null);
+
 // CMake's arguments to configure a build folder with the cache, given ccache,
 // or to configure one that used it without. A CMAKE_PROJECT_INCLUDE of the
 // project's own is left alone.
@@ -184,13 +200,7 @@ export const cacheArguments = async (home: string, buildDirectory: string, progr
   const configured = configuredInclude(await fs.readFile(path.join(buildDirectory, 'CMakeCache.txt'), 'utf8').catch(() => ''));
   if (configured === 'other') return [];
   if (!program || !cacheTakes(home, buildDirectory)) return configured === 'cache' ? ['-DCMAKE_PROJECT_INCLUDE='] : [];
-  const file = path.join(buildDirectory, cacheIncludeName);
-  const text = cacheInclude(program, cacheFolder(home));
-  if (await fs.readFile(file, 'utf8').catch(() => '') !== text) {
-    await fs.mkdir(buildDirectory, { recursive: true });
-    await fs.writeFile(file, text, 'utf8');
-  }
-  return [`-DCMAKE_PROJECT_INCLUDE=${file.split('\\').join('/')}`];
+  return [`-DCMAKE_PROJECT_INCLUDE=${await writeCacheInclude(home, buildDirectory, program)}`];
 };
 
 // From ccache --print-stats: a name and a number a line.
