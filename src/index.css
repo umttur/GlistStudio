@@ -1416,9 +1416,9 @@ html[data-kind="light"] .monaco-editor { --blame-bar: 0.62 0.13; --blame-lift: 0
 .plugin-action.added:hover, .plugin-action.added:focus-visible { border-color: var(--ui-danger); color: var(--ui-danger); background: transparent; }
 .plugin-action.added:hover svg.icon, .plugin-action.added:focus-visible svg.icon { color: var(--ui-danger); }
 /* Run > Export: what it is for, and what the app is called and known by. */
-.export-dialog { width: min(540px, calc((100vw - 32px) / var(--page-zoom, 1))); }
+.export-dialog { width: min(580px, calc((100vw - 32px) / var(--page-zoom, 1))); }
 .export-label { display: block; margin: 0 0 6px; color: var(--ui-fg); font-size: 12px; }
-.export-targets { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.export-targets { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
 .export-targets > .export-label { grid-column: 1 / -1; margin: 0; }
 .studio-dialog .export-target { position: relative; display: grid; gap: 3px; margin: 0; padding: 10px 12px; border: 1px solid var(--ui-border-strong); border-radius: 6px; cursor: pointer; }
 .studio-dialog .export-target input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -1441,7 +1441,7 @@ html[data-kind="light"] .monaco-editor { --blame-bar: 0.62 0.13; --blame-lift: 0
 .export-permissions { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 12px; }
 .export-permissions .export-label { flex: 1 0 100%; margin: 0; }
 .studio-dialog .export-permissions .checkbox-row { margin-top: 6px; }
-.export-key { min-width: 0; margin: 0; padding: 0; border: 0; }
+.export-part { min-width: 0; margin: 0; padding: 0; border: 0; }
 .export-key-file { display: flex; gap: 6px; }
 .export-key-file input { min-width: 0; flex: 1; }
 .export-key-file button { flex: none; height: 32px; padding: 0 10px; border: 1px solid var(--ui-border-strong); border-radius: 4px; color: var(--ui-fg); background: var(--ui-hover); font-size: 11px; cursor: pointer; }

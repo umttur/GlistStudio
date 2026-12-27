@@ -385,7 +385,7 @@ const macLibraries = async (program: string, folders: string[]): Promise<{ libra
   return { libraries: [...libraries.values()], program: facts, names };
 };
 
-const markupText = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const markupText = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // The camera and the microphone are asked for with a reason, or macOS ends the app.
 const infoPlist = (settings: GlistExportSettings, name: string, minimum: string, icon: boolean): string => {
@@ -485,6 +485,24 @@ export const exportPlace = async (output: string, system: string): Promise<strin
   const ignore = path.join(output, '.gitignore');
   if (!existsSync(ignore)) await fs.writeFile(ignore, '*\n', 'utf8');
   return folder;
+};
+
+// Files a build is made from, where only what changed is written, so only that is
+// built again. In the part of the folder that is theirs, what an earlier export
+// had and this one does not goes.
+export const writeFiles = async (folder: string, files: Map<string, string | Buffer>, theirs: string): Promise<void> => {
+  const before = await fs.readdir(path.join(folder, theirs), { recursive: true, withFileTypes: true }).catch((): Dirent[] => []);
+  for (const entry of before.filter((each) => each.isFile())) {
+    const file = path.join(entry.parentPath, entry.name);
+    if (!files.has(path.relative(folder, file).split(path.sep).join('/'))) await fs.rm(file);
+  }
+  for (const [name, content] of files) {
+    const file = path.join(folder, ...name.split('/'));
+    const data = Buffer.from(content);
+    if ((await fs.readFile(file).catch((): null => null))?.equals(data)) continue;
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, data);
+  }
 };
 
 const archiveOf = (place: string, settings: GlistExportSettings, system: string, extension: string): string =>

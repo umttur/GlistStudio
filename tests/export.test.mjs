@@ -82,7 +82,7 @@ try {
   write('App/CMakeLists.txt', 'set(APP_NAME Neon_Dodger2)\n');
   write('App/src/main.cpp', 'gStartEngine(new gApp(argc, argv), "x", G_LOOPMODE_NORMAL);');
   const guessed = await readExportSettings(at('App'));
-  assert.deepEqual(guessed, { name: 'Neon Dodger2', id: 'com.example.neondodger2', version: '1.0', build: 1, console: true, orientation: 'any', fullscreen: true, permissions: ['internet'] });
+  assert.deepEqual(guessed, { name: 'Neon Dodger2', id: 'com.example.neondodger2', version: '1.0', build: 1, console: true, orientation: 'any', fullscreen: true, permissions: ['internet'], reason: '' });
   assert.equal(settingsProblem(guessed), null);
   assert.equal(settingsProblem(await readExportSettings(at())), null, 'a folder without a project still has usable ones');
   for (const [field, values] of Object.entries({
@@ -100,7 +100,7 @@ try {
   assert.deepEqual([read.version, read.build, read.console], ['2.1', 1, true]);
   await saveExportSettings(at('App'), { ...read, name: 'Oyun', build: 3 });
   assert.deepEqual(JSON.parse(readFileSync(at('App/export.json'), 'utf8')), {
-    version: '2.1', build: 3, later: { a: 1 }, name: 'Oyun', id: 'com.example.neondodger2', console: true, orientation: 'any', fullscreen: true, permissions: ['internet'],
+    version: '2.1', build: 3, later: { a: 1 }, name: 'Oyun', id: 'com.example.neondodger2', console: true, orientation: 'any', fullscreen: true, permissions: ['internet'], reason: '',
   });
   write('App/export.json', '{ "version": ');
   await assert.rejects(readExportSettings(at('App')), /export\.json/);

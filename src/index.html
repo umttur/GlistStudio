@@ -309,6 +309,7 @@
             <label class="export-target"><input type="radio" name="export-target" value="desktop" checked /><strong data-i18n="exportHere">This computer</strong><span id="export-system"></span></label>
             <label class="export-target"><input type="radio" name="export-target" value="web" /><strong data-i18n="exportWeb">Web</strong><span>WebAssembly</span></label>
             <label class="export-target"><input type="radio" name="export-target" value="android" /><strong>Android</strong><span>APK, AAB</span></label>
+            <label class="export-target" id="export-ios" hidden><input type="radio" name="export-target" value="ios" /><strong>iOS</strong><span>iPhone, iPad</span></label>
           </div>
           <p id="export-hint" class="dialog-hint"></p>
           <div class="export-fields">
@@ -346,23 +347,41 @@
               </div>
               <div class="export-permissions" role="group" aria-labelledby="export-permissions-label">
                 <span id="export-permissions-label" class="export-label" data-i18n="exportPermissions">The app may use</span>
-                <label class="checkbox-row"><input type="checkbox" value="internet" /><span data-i18n="exportInternet">Internet</span></label>
-                <label class="checkbox-row"><input type="checkbox" value="vibration" /><span data-i18n="exportVibration">Vibration</span></label>
+                <label class="checkbox-row export-android"><input type="checkbox" value="internet" /><span data-i18n="exportInternet">Internet</span></label>
+                <label class="checkbox-row export-android"><input type="checkbox" value="vibration" /><span data-i18n="exportVibration">Vibration</span></label>
                 <label class="checkbox-row"><input type="checkbox" value="camera" /><span data-i18n="exportCamera">Camera</span></label>
                 <label class="checkbox-row"><input type="checkbox" value="microphone" /><span data-i18n="exportMicrophone">Microphone</span></label>
                 <label class="checkbox-row"><input type="checkbox" value="location" /><span data-i18n="exportLocation">Location</span></label>
               </div>
-              <label for="export-other-permissions" data-i18n="exportOtherPermissions">Other Android permissions</label>
-              <input id="export-other-permissions" type="text" autocomplete="off" spellcheck="false" placeholder="android.permission.BLUETOOTH_CONNECT" />
+              <label class="export-android" for="export-other-permissions" data-i18n="exportOtherPermissions">Other Android permissions</label>
+              <input class="export-android" id="export-other-permissions" type="text" autocomplete="off" spellcheck="false" placeholder="android.permission.BLUETOOTH_CONNECT" />
+              <fieldset id="export-reason-part" class="export-part" hidden disabled>
+                <label for="export-reason" data-i18n="exportReason">What it uses them for</label>
+                <input id="export-reason" type="text" maxlength="300" autocomplete="off" required />
+                <p class="dialog-hint" data-i18n="exportReasonHint">Shown when the app asks to use them.</p>
+              </fieldset>
             </div>
             <p class="dialog-hint" data-i18n="exportSettingsHint">Saved with the project, in export.json.</p>
+            <div id="export-apple" hidden>
+              <label for="export-ios-for" data-i18n="exportIosFor">Make it for</label>
+              <select id="export-ios-for">
+                <option value="simulator" data-i18n="exportSimulator">A simulator on this Mac, to try it</option>
+                <option value="devices" data-i18n="exportDevices">My own iPhones and iPads</option>
+                <option value="store" data-i18n="exportStore">The App Store and TestFlight</option>
+              </select>
+              <fieldset id="export-team-part" class="export-part" hidden disabled>
+                <label for="export-team" data-i18n="exportTeam">Team ID</label>
+                <input id="export-team" type="text" pattern="[A-Z0-9]{10}" maxlength="10" autocomplete="off" spellcheck="false" placeholder="A1B2C3D4E5" required />
+                <p class="dialog-hint" data-i18n="exportTeamHint">Ten letters and digits, on developer.apple.com under Membership details. Xcode signs the app with the Apple account added in its settings, and registers the app ID with the team.</p>
+              </fieldset>
+            </div>
             <div id="export-key" hidden>
               <label for="export-signing" data-i18n="exportSigning">Sign with</label>
               <select id="export-signing">
                 <option value="test" data-i18n="exportTestKey">A test key, to try it on phones</option>
                 <option value="own" data-i18n="exportOwnKey">My own key, to publish it</option>
               </select>
-              <fieldset id="export-own-key" class="export-key" hidden disabled>
+              <fieldset id="export-own-key" class="export-part" hidden disabled>
                 <label for="export-key-file" data-i18n="exportKeyFile">Key file</label>
                 <div class="export-key-file">
                   <input id="export-key-file" type="text" autocomplete="off" spellcheck="false" required />

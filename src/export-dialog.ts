@@ -4,8 +4,8 @@ import { t } from './localization';
 // known by (export-settings.ts), saved with the project by Save and by Export.
 // The icon is the app's own, assets/images/appicon/icon.png; the sizes systems
 // want it in are drawn here, as only the window can draw. Which key an app for
-// Android is signed with is this computer's own matter, so it is kept here
-// rather than with the project, and its passwords nowhere.
+// Android is signed with, and which team signs one for iOS, is this computer's
+// own matter, so it is kept here rather than with the project, and passwords nowhere.
 
 const part = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#export-${id}`) as T;
 const sizes = [16, 24, 32, 48, 64, 128, 256, 512, 1024];
@@ -17,13 +17,18 @@ const loadPicture = (address: string): Promise<HTMLImageElement> => new Promise(
   picture.src = address;
 });
 
-// The picture whole in the middle of a square, as a PNG in base64.
-const square = (picture: HTMLImageElement, size: number): string => {
+// The picture whole in the middle of a square, as a PNG in base64; with a color
+// behind it, for iOS, which takes no see-through icons.
+const square = (picture: HTMLImageElement, size: number, behind?: string): string => {
   const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
   const context = canvas.getContext('2d') as CanvasRenderingContext2D;
   const scale = size / Math.max(picture.naturalWidth, picture.naturalHeight);
   const [width, height] = [picture.naturalWidth * scale, picture.naturalHeight * scale];
   context.imageSmoothingQuality = 'high';
+  if (behind) {
+    context.fillStyle = behind;
+    context.fillRect(0, 0, size, size);
+  }
   context.drawImage(picture, (size - width) / 2, (size - height) / 2, width, height);
   return canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
 };
@@ -39,6 +44,13 @@ const cornerColor = (picture: HTMLImageElement): string => {
 };
 
 const keyStorage = (projectRoot: string): string => `glist-studio-android-key:${projectRoot}`;
+const appleStorage = (projectRoot: string): string => `glist-studio-ios-export:${projectRoot}`;
+const remembered = <T>(key: string): Partial<T> => {
+  try { return JSON.parse(window.localStorage.getItem(key) ?? '{}') ?? {}; } catch { return {}; }
+};
+const remember = (key: string, value: object): void => {
+  try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* Storage may be unavailable. */ }
+};
 
 export type ExportRequest = Parameters<typeof window.glistAPI.exportProject>;
 
@@ -53,6 +65,11 @@ export const setUpExport = (projectRoot: () => string, go: (...request: ExportRe
   const fullscreen = part<HTMLInputElement>('fullscreen');
   const permissions = [...dialog.querySelectorAll<HTMLInputElement>('.export-permissions input')];
   const otherPermissions = part<HTMLInputElement>('other-permissions');
+  const reason = part<HTMLInputElement>('reason');
+  const reasonPart = part<HTMLFieldSetElement>('reason-part');
+  const iosFor = part<HTMLSelectElement>('ios-for');
+  const team = part<HTMLInputElement>('team');
+  const teamPart = part<HTMLFieldSetElement>('team-part');
   const signing = part<HTMLSelectElement>('signing');
   const ownKey = part<HTMLFieldSetElement>('own-key');
   const [keyFile, keyAlias, keyPassword, keyOwnPassword, keyPicker] = ['key-file', 'key-alias', 'key-password', 'key-own-password', 'key-picker'].map((each) => part<HTMLInputElement>(each));
@@ -65,31 +82,36 @@ export const setUpExport = (projectRoot: () => string, go: (...request: ExportRe
   const target = (): GlistExportTarget => (form.querySelector<HTMLInputElement>('input[name="export-target"]:checked')?.value ?? 'desktop') as GlistExportTarget;
   const describe = (): void => {
     part('system').textContent = system;
-    part('hint').textContent = { web: t('exportWebHint'), android: t('exportAndroidHint'), desktop: t('exportHereHint').replace('{system}', system) }[target()];
+    part('hint').textContent = { web: t('exportWebHint'), android: t('exportAndroidHint'), ios: t('exportIosHint'), desktop: t('exportHereHint').replace('{system}', system) }[target()];
     part('console-row').hidden = target() !== 'desktop';
-    part('phone').hidden = target() !== 'android';
+    part('phone').hidden = target() !== 'android' && target() !== 'ios';
+    dialog.querySelectorAll<HTMLElement>('.export-android').forEach((each) => { each.hidden = target() !== 'android'; });
     part('key').hidden = target() !== 'android';
+    part('apple').hidden = target() !== 'ios';
     // Fields that do not show are not asked for either.
-    ownKey.hidden = signing.value !== 'own';
-    ownKey.disabled = ownKey.hidden || target() !== 'android';
+    const shows = (fields: HTMLFieldSetElement, show: boolean): void => { fields.hidden = !show; fields.disabled = !show; };
+    shows(ownKey, target() === 'android' && signing.value === 'own');
+    shows(teamPart, target() === 'ios' && iosFor.value !== 'simulator');
+    shows(reasonPart, target() === 'ios' && permissions.some((box) => box.checked && ['camera', 'microphone', 'location'].includes(box.value)));
   };
   const say = (text: string, good = false): void => {
     message.textContent = text;
     message.classList.toggle('busy', good);
   };
-  const readKey = (): void => {
-    let saved: { own?: boolean; file?: string; alias?: string } = {};
-    try { saved = JSON.parse(window.localStorage.getItem(keyStorage(projectRoot())) ?? '{}'); } catch { /* None is remembered. */ }
-    signing.value = saved.own ? 'own' : 'test';
-    keyFile.value = saved.file ?? '';
-    keyAlias.value = saved.alias ?? 'upload';
+  const readSigning = (): void => {
+    const key = remembered<{ own: boolean; file: string; alias: string }>(keyStorage(projectRoot()));
+    signing.value = key.own ? 'own' : 'test';
+    keyFile.value = key.file ?? '';
+    keyAlias.value = key.alias ?? 'upload';
     keyPassword.value = '';
     keyOwnPassword.value = '';
+    const apple = remembered<GlistAppleExport>(appleStorage(projectRoot()));
+    iosFor.value = apple.for ?? 'simulator';
+    team.value = apple.team ?? '';
   };
-  const rememberKey = (): void => {
-    try {
-      window.localStorage.setItem(keyStorage(projectRoot()), JSON.stringify({ own: signing.value === 'own', file: keyFile.value.trim(), alias: keyAlias.value.trim() }));
-    } catch { /* Storage may be unavailable. */ }
+  const rememberSigning = (): void => {
+    remember(keyStorage(projectRoot()), { own: signing.value === 'own', file: keyFile.value.trim(), alias: keyAlias.value.trim() });
+    remember(appleStorage(projectRoot()), { for: iosFor.value, team: team.value });
   };
   const setPicture = (next: HTMLImageElement | null): void => {
     picture = next;
@@ -107,11 +129,12 @@ export const setUpExport = (projectRoot: () => string, go: (...request: ExportRe
           name: name.value, id: id.value, version: version.value, build: Number(build.value), console: isConsole.checked,
           orientation: orientation.value as GlistExportSettings['orientation'], fullscreen: fullscreen.checked,
           permissions: [...permissions.filter((box) => box.checked).map((box) => box.value), ...otherPermissions.value.split(/[\s,;]+/).filter(Boolean)],
+          reason: reason.value,
         },
         changed && picture ? square(picture, Math.min(1024, Math.max(picture.naturalWidth, picture.naturalHeight))) : undefined,
       );
       changed = false;
-      rememberKey();
+      rememberSigning();
       return true;
     } catch (error) {
       say(error instanceof Error ? error.message : String(error));
@@ -127,18 +150,27 @@ export const setUpExport = (projectRoot: () => string, go: (...request: ExportRe
     void save().then((saved) => {
       if (!saved) return;
       dialog.close();
-      // None larger than the picture, but for the ones every system asks for.
-      const largest = picture ? Math.max(256, picture.naturalWidth, picture.naturalHeight) : 0;
       const icon = picture;
+      const color = icon ? cornerColor(icon) : undefined;
+      if (target() === 'ios') {
+        go('ios', icon ? { 1024: square(icon, 1024, color) } : {}, { apple: { for: iosFor.value as GlistAppleExport['for'], team: team.value } });
+        return;
+      }
+      // None larger than the picture, but for the ones every system asks for.
+      const largest = icon ? Math.max(256, icon.naturalWidth, icon.naturalHeight) : 0;
       const icons = icon ? Object.fromEntries(sizes.filter((size) => size <= largest).map((size) => [size, square(icon, size)])) : {};
       if (target() !== 'android') { go(target(), icons); return; }
-      go('android', icons, icon ? cornerColor(icon) : undefined, signing.value === 'own'
-        ? { file: keyFile.value.trim(), alias: keyAlias.value.trim(), password: keyPassword.value, ...(keyOwnPassword.value ? { keyPassword: keyOwnPassword.value } : {}) } : undefined);
+      go('android', icons, {
+        iconColor: color,
+        ...(signing.value === 'own'
+          ? { key: { file: keyFile.value.trim(), alias: keyAlias.value.trim(), password: keyPassword.value, ...(keyOwnPassword.value ? { keyPassword: keyOwnPassword.value } : {}) } } : {}),
+      });
     });
   });
   part('save').addEventListener('click', () => { if ([name, id, version, build].every((field) => field.reportValidity())) void save().then((saved) => { if (saved) dialog.close(); }); });
   part('cancel').addEventListener('click', () => dialog.close());
   part('change-icon').addEventListener('click', () => iconFile.click());
+  team.addEventListener('input', () => { team.value = team.value.toUpperCase(); });
   iconFile.addEventListener('change', () => {
     const file = iconFile.files?.[0];
     iconFile.value = '';
@@ -163,7 +195,7 @@ export const setUpExport = (projectRoot: () => string, go: (...request: ExportRe
       if (!saved) return;
       try {
         keyFile.value = await window.glistAPI.createSigningKey(keyAlias.value.trim(), keyPassword.value);
-        rememberKey();
+        rememberSigning();
         say(t('exportKeyMade').replace('{file}', () => keyFile.value), true);
       } catch (error) {
         say(error instanceof Error ? error.message : String(error));
@@ -176,12 +208,14 @@ export const setUpExport = (projectRoot: () => string, go: (...request: ExportRe
       say('');
       changed = false;
       setPicture(null);
-      readKey();
+      readSigning();
       let state: GlistExportState | null = null;
       try {
         state = await window.glistAPI.exportState();
         const { settings } = state;
         system = state.system;
+        // Apple's tools are for Macs only.
+        part('ios').hidden = system !== 'macOS';
         name.value = settings.name;
         id.value = settings.id;
         version.value = settings.version;
@@ -189,6 +223,7 @@ export const setUpExport = (projectRoot: () => string, go: (...request: ExportRe
         isConsole.checked = settings.console;
         orientation.value = settings.orientation;
         fullscreen.checked = settings.fullscreen;
+        reason.value = settings.reason;
         permissions.forEach((box) => { box.checked = settings.permissions.includes(box.value); });
         otherPermissions.value = settings.permissions.filter((each) => !permissions.some((box) => box.value === each)).join(' ');
         if (state.icon) {

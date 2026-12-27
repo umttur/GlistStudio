@@ -3,7 +3,9 @@
 // web, without Emscripten, it says so. The build itself fails here, since the engine is a
 // stand-in, and is told as a failed build is. For Android it asks for more, says which of
 // Google's tools is missing, and with stand-ins for them exports, with a key it makes and a
-// password that goes nowhere but to them. tests/export.test.mjs exports real programs.
+// password that goes nowhere but to them. For iOS, on a Mac only, it asks for a team and a reason
+// when they are needed, says when there is no Xcode, and with a stand-in for it exports for a
+// simulator. tests/export.test.mjs and tests/ios-export.test.mjs export real programs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { artifacts, e2e, glistApp } from '../common.mjs';
@@ -47,7 +49,7 @@ await e2e({
   await t.eventually('the new icon shows', () => field('icon').getAttribute('src'), (source) => Boolean(source));
   await field('save').click();
   await t.eventually('saved, the dialog closes', closed, Boolean);
-  t.check('with the project', JSON.stringify(saved()) === JSON.stringify({ name: 'Şarkı & Oyun', id: 'com.glist.oyun', version: '1.2', build: 7, console: false, orientation: 'any', fullscreen: true, permissions: ['internet'] }));
+  t.check('with the project', JSON.stringify(saved()) === JSON.stringify({ name: 'Şarkı & Oyun', id: 'com.glist.oyun', version: '1.2', build: 7, console: false, orientation: 'any', fullscreen: true, permissions: ['internet'], reason: '' }));
   t.check('and the icon is the app\'s own', fs.readFileSync(path.join(root, 'assets', 'images', 'appicon', 'icon.png')).subarray(1, 4).toString() === 'PNG');
 
   await opened();
@@ -154,4 +156,35 @@ done
   await dismiss();
   await opened();
   t.check('the key is remembered, its password asked again', await field('key-file').inputValue() === key && await field('key-password').inputValue() === '');
+
+  // ---- For iOS, which only a Mac exports for
+  t.check('iOS is there on a Mac only', await field('ios').isVisible() === mac);
+  if (!mac) return;
+  await field('ios').click();
+  t.check('Android\'s own fields go', !(await box('internet').isVisible()) && !(await field('other-permissions').isVisible()) && !(await field('signing').isVisible()));
+  t.check('the camera needs a reason, a simulator no team', await field('reason').isVisible() && !(await field('team').isVisible()));
+  await field('go').click();
+  t.check('without the reason, it does not start', await page.locator('#export-dialog[open]').count() === 1);
+  await field('reason').fill('To take pictures');
+  await field('ios-for').selectOption('store');
+  await field('team').fill('a1b2c3');
+  await field('go').click();
+  t.check('nor with half a team', await page.locator('#export-dialog[open]').count() === 1);
+  await field('team').fill('a1b2c3d4e5');
+  t.check('which is written in capitals', await field('team').inputValue() === 'A1B2C3D4E5');
+  await page.screenshot({ path: path.join(artifacts, 'ios.png') });
+  await field('ios-for').selectOption('simulator');
+  await field('go').click();
+  await t.eventually('without gipIOS, it says so', notices, (texts) => texts.some((text) => /gipIOS.*is not in glistplugins/.test(text)), 10000);
+  t.check('and offers it', await page.locator('.notice button', { hasText: 'Install gipIOS' }).count() > 0);
+  t.check('the reason is saved with the project, the team is not', saved().reason === 'To take pictures' && !fs.readFileSync(path.join(root, 'export.json'), 'utf8').includes('A1B2C3D4E5'));
+  fs.mkdirSync(path.join(w.plugins, 'gipIOS'), { recursive: true });
+  fs.writeFileSync(path.join(w.plugins, 'gipIOS', 'CMakeLists.txt'), '');
+
+  await dismiss();
+  await opened();
+  t.check('the team is remembered', await field('team').inputValue() === 'A1B2C3D4E5');
+  await field('go').click();
+  await t.eventually('a project that does not configure is told as a failed build', notices, (texts) => texts.some((text) => /Build failed/i.test(text)), 60000);
+  t.check('and exports nothing for iOS', !fs.existsSync(path.join(root, '_export', 'iOS')));
 });

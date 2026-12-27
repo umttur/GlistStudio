@@ -69,6 +69,7 @@ export const invokeChannels: Record<InvokeMethod, string> = {
   setExportSettings: 'export:set-settings',
   exportProject: 'export:project',
   createSigningKey: 'export:create-key',
+  openInXcode: 'export:open-in-xcode',
   setAgentTools: 'agents:set-tools',
   setEditorContext: 'agents:set-editor-context',
   listTargets: 'project:list-targets',

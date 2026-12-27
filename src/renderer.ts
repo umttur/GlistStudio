@@ -3659,7 +3659,7 @@ const runInBrowser = async (): Promise<void> => {
   });
 };
 
-// What a build for the web or for Android lacks, with a button that installs it and goes on.
+// What a build for the web or for a phone lacks, with a button that installs it and goes on.
 const noticeWebNeeds = (result: GlistWebRun, again: () => void): void => {
   const plugin = result.missingPlugin ?? '';
   const action = result.missingEmscripten ? { label: t('installEmscripten'), run: () => { void installEmscripten(again); } } : {
@@ -3688,17 +3688,20 @@ const exportProject = async (...request: ExportRequest): Promise<void> => {
     appendOutput(result.message, result.success ? 'success' : 'error', run);
     outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
     const again = (): void => { void exportProject(...request); };
+    const inXcode = result.xcode ? [{ label: t('openInXcode'), run: () => { window.glistAPI.openInXcode().catch((error) => noticeFailed('showFailed', error)); } }] : [];
     if (result.success && result.folder) {
       const { folder } = result;
       notify({
         text: result.message, kind: 'success',
-        actions: [{ label: t('showInFolder'), run: () => { window.glistAPI.showInExplorer(folder).catch((error) => noticeFailed('showFailed', error)); } }],
+        actions: [{ label: t('showInFolder'), run: () => { window.glistAPI.showInExplorer(folder).catch((error) => noticeFailed('showFailed', error)); } }, ...inXcode],
       });
     } else if (result.missingEmscripten || result.missingPlugin) noticeWebNeeds(result, again);
     else if (result.missingAndroid) {
       notify({ text: result.message, kind: 'error', actions: [{ label: t('getAndroidStudio'), run: () => { window.open('https://developer.android.com/studio', '_blank'); } }] });
+    } else if (result.missingXcode) {
+      notify({ text: result.message, kind: 'error', actions: [{ label: t('getXcode'), run: () => { window.open('https://developer.apple.com/xcode/', '_blank'); } }] });
     } else if (result.unbuilt) noticeBuildFailed(result);
-    else notify({ text: result.message, kind: 'error', actions: [{ label: t('showOutput'), run: () => showPanel('output') }] });
+    else notify({ text: result.message, kind: 'error', actions: [{ label: t('showOutput'), run: () => showPanel('output') }, ...inXcode] });
   });
 };
 const exportDialog = setUpExport(() => activeProject?.root ?? '', (...request) => { void exportProject(...request); });
