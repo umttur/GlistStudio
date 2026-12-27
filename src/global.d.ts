@@ -190,9 +190,11 @@ interface GlistExportSettings {
   orientation: 'landscape' | 'portrait' | 'any';
   fullscreen: boolean;
   permissions: string[];
+  // Why the app uses the camera, the microphone or the location: iOS says it when the app asks.
+  reason: string;
 }
 
-type GlistExportTarget = 'desktop' | 'web' | 'android';
+type GlistExportTarget = 'desktop' | 'web' | 'android' | 'ios';
 
 // The key an app for Android is signed with, in a keystore file.
 interface GlistSigningKey {
@@ -203,6 +205,20 @@ interface GlistSigningKey {
   keyPassword?: string;
 }
 
+// What an app for iOS is made for, and the Apple developer team that signs it, by its ID; none for a simulator.
+interface GlistAppleExport {
+  for: 'simulator' | 'devices' | 'store';
+  team: string;
+}
+
+// What only exports for phones have, but for the settings.
+interface GlistPhoneExport {
+  // What is behind the icon where Android cuts it to a shape of its own, as #rrggbb.
+  iconColor?: string;
+  key?: GlistSigningKey;
+  apple?: GlistAppleExport;
+}
+
 interface GlistExportState {
   settings: GlistExportSettings;
   // This computer's system, which an app can be exported for here.
@@ -211,9 +227,12 @@ interface GlistExportState {
   icon: string | null;
 }
 
-// What a web build needs may be missing, as for Run in Browser, and Google's tools for Android.
+// What a web build needs may be missing, as for Run in Browser, and Google's tools for Android or Apple's for iOS.
 interface GlistExportResult extends GlistWebRun {
   missingAndroid?: boolean;
+  missingXcode?: boolean;
+  // There is an Xcode project of the app, which openInXcode() opens.
+  xcode?: boolean;
   // The archive, or the app when there is none, to show in its folder.
   folder?: string;
   // The build failed, rather than what comes after it.
@@ -543,7 +562,7 @@ interface GlistProfileStart extends GlistProcessResult {
 interface GlistWebRun extends GlistProcessResult {
   url?: string;
   missingEmscripten?: boolean;
-  missingPlugin?: 'gipWebGL' | 'gipAndroid';
+  missingPlugin?: 'gipWebGL' | 'gipAndroid' | 'gipIOS';
 }
 
 // Microsoft Defender and the Glist folder (defender.ts), on Windows only.
@@ -1014,7 +1033,9 @@ interface Window {
     setExportSettings(settings: GlistExportSettings, icon?: string): Promise<GlistExportSettings>;
     // Built and packed into the project's _export folder; the app's icon as PNGs in base64 by size.
     // For Android, the color behind the icon, as #rrggbb, and the key to sign with, or the one for testing.
-    exportProject(target: GlistExportTarget, icons: Record<number, string>, iconColor?: string, key?: GlistSigningKey): Promise<GlistExportResult>;
+    exportProject(target: GlistExportTarget, icons: Record<number, string>, phone?: GlistPhoneExport): Promise<GlistExportResult>;
+    // The Xcode project of the last export for iOS.
+    openInXcode(): Promise<void>;
     // A new key for the open project's app, in the Glist folder's keys folder; its file.
     createSigningKey(alias: string, password: string): Promise<string>;
     // Whether agents the Agent tab starts get Glist Engine's tools (agent-tools.ts); what is set now.

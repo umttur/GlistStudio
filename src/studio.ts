@@ -43,6 +43,10 @@ import { readIconSizes, type IconSizes } from './app-icon';
 import {
   androidBuildsHere, androidPlugin, createKey, findAndroidSdk, findJdk, gradleCommand, gradleOutput, gradleProblem, keyProblem, packAndroid, writeAndroidProject, type Computer,
 } from './android-export';
+import {
+  buildIos, clearIos, configureIos, exportIpa, findSimulator, findXcode, iosBuildFolder, iosPlugin, madeProject, needsReason, openXcode, packIos, startInSimulator, teamPattern,
+  writeIosFiles, xcodeOutput, xcodeProblem, xcodeTool,
+} from './ios-export';
 import { appIconPath, exportSettings, readExportSettings, saveExportSettings, settingsProblem } from './export-settings';
 import { createRepairChecks } from './repair-checks';
 import { queryPattern } from './text-search';
@@ -1258,9 +1262,9 @@ const runInBrowser = async (): Promise<GlistWebRun> => {
   sendToRenderer('run:output', `\n> ${url}\n`);
   return { success: true, message: msg('webServed').replace('{url}', url), url };
 };
-// Run > Export: the app built for this computer, for the web or for Android,
-// with all it needs, into the project's _export folder (app-export.ts,
-// android-export.ts).
+// Run > Export: the app built for this computer, for the web, for Android or for
+// iOS, with all it needs, into the project's _export folder (app-export.ts,
+// android-export.ts, ios-export.ts).
 let exportIcons: IconSizes = new Map();
 
 const exportProblems = { name: 'exportBadName', id: 'exportBadId', version: 'exportBadVersion', build: 'exportBadBuild', permissions: 'exportBadPermission' } as const;
@@ -1360,16 +1364,19 @@ const signingKey = (given: unknown): GlistSigningKey | null => {
 };
 const keyProblems = { file: 'keyNoFile', password: 'keyBadPassword', alias: 'keyNoAlias', other: 'keyBad' } as const;
 
+const pluginsBeside = (projectRoot: string): string =>
+  path.join(findAncestorWith(projectRoot, path.join('GlistEngine', 'engine')) ?? path.resolve(projectRoot, '..', '..'), 'glistplugins');
+
 const exportAndroid = async (projectRoot: string, settings: GlistExportSettings, iconColor: string, key: GlistSigningKey | null): Promise<GlistExportResult> => {
   const location = await projectLocation();
   if (location?.blocks) return { success: false, message: location.message, location };
   const computer = androidComputer(projectRoot);
   if (!androidBuildsHere(computer)) return { success: false, message: msg('androidNotHere') };
-  if (settings.console) return { success: false, message: msg('androidConsole') };
+  if (settings.console) return { success: false, message: msg('phoneConsole') };
   const sdk = findAndroidSdk(computer);
   const jdk = findJdk(computer);
   if (!sdk || !jdk) return { success: false, message: msg(sdk ? 'androidNoJdk' : 'androidNoSdk'), missingAndroid: true };
-  const plugins = path.join(findAncestorWith(projectRoot, path.join('GlistEngine', 'engine')) ?? path.resolve(projectRoot, '..', '..'), 'glistplugins');
+  const plugins = pluginsBeside(projectRoot);
   if (!existsSync(path.join(plugins, androidPlugin, 'CMakeLists.txt'))) return { success: false, message: msg('androidNoPlugin'), missingPlugin: androidPlugin };
   const problem = key ? await keyProblem(jdk, key) : null;
   if (problem) return { success: false, message: msg(keyProblems[problem.kind]).replace('{file}', () => key?.file ?? '').replace('{alias}', () => key?.alias ?? '').replace('{error}', () => problem.text) };
@@ -1410,13 +1417,113 @@ const exportAndroid = async (projectRoot: string, settings: GlistExportSettings,
   });
 };
 
-const exportProject = async (target: unknown, icons: unknown, iconColor?: unknown, key?: unknown): Promise<GlistExportResult> => {
+const appleExport = (given: unknown): GlistAppleExport => {
+  const { for: purpose, team } = (given ?? {}) as Partial<Record<keyof GlistAppleExport, unknown>>;
+  if (purpose !== 'devices' && purpose !== 'store') return { for: 'simulator', team: '' };
+  return { for: purpose, team: typeof team === 'string' ? team.trim() : '' };
+};
+const xcodeProblems = { license: 'iosLicense', platform: 'iosPlatform', signing: 'iosSigning' } as const;
+let xcodeProject: string | null = null;
+
+const exportIos = async (projectRoot: string, settings: GlistExportSettings, apple: GlistAppleExport): Promise<GlistExportResult> => {
+  const location = await projectLocation();
+  if (location?.blocks) return { success: false, message: location.message, location };
+  if (process.platform !== 'darwin') return { success: false, message: msg('iosNotHere') };
+  if (settings.console) return { success: false, message: msg('phoneConsole') };
+  if (needsReason(settings) && !settings.reason) return { success: false, message: msg('iosNoReason') };
+  if (apple.for !== 'simulator' && !teamPattern.test(apple.team)) return { success: false, message: msg('iosBadTeam') };
+  if (apple.for === 'store' && !exportIcons.has(1024)) return { success: false, message: msg('iosNoIcon') };
+  const toolchain = resolveToolchain(projectRoot);
+  const developer = await findXcode(processEnvironment(toolchain));
+  if (!developer) return { success: false, message: msg('iosNoXcode'), missingXcode: true };
+  const plugins = pluginsBeside(projectRoot);
+  if (!existsSync(path.join(plugins, iosPlugin, 'CMakeLists.txt'))) return { success: false, message: msg('iosNoPlugin'), missingPlugin: iosPlugin };
+
+  const app = { settings, icons: exportIcons, apple };
+  const place = { projectRoot, plugins, folder: path.join(projectRoot, '_build', 'iOS') };
+  return asBuild(msg('configuring'), async (stopped) => {
+    const withXcode = { ...toolchain, environment: { ...toolchain.environment, DEVELOPER_DIR: developer } };
+    const stoppedResult = { success: false, message: msg('stopped') };
+    const fresh = !existsSync(iosBuildFolder(place, apple.for));
+    const timing = { outcome: 'build_failed', configure: 0, build: 0 };
+    let output = '';
+    let since = Date.now();
+    const took = (): number => { const now = Date.now(); const spent = now - since; since = now; return spent; };
+    const command = (program: string, args: string[], shows = (text: string): string => text): Promise<number> => runBuildCommand(program, args, projectRoot, withXcode, (text) => {
+      output = (output + text).slice(-100_000);
+      return shows(text);
+    });
+    // What went wrong with Xcode or the signing, or else a failed build. The
+    // project, once it is made, may be opened in Xcode to see to it there.
+    const failed = (reason: string): GlistExportResult => {
+      const problem = xcodeProblem(output);
+      const xcode = xcodeProject !== null;
+      return problem ? { success: false, xcode, message: msg(xcodeProblems[problem.kind]).replace('{error}', () => problem.text) }
+        : { success: false, unbuilt: true, xcode, message: `${msg('exportCancelled')}: ${reason}` };
+    };
+    try {
+      xcodeProject = null;
+      await writeIosFiles(app, place);
+      await clearIos(place);
+      const configured = await command(toolchain.cmake, configureIos(app, place));
+      timing.configure = took();
+      if (stopped()) return stoppedResult;
+      if (configured !== 0) { timing.outcome = 'configure_failed'; return failed(`${msg('configureFailed')}: ${configured}.`); }
+      const made = await madeProject(place, apple.for);
+      xcodeProject = made.project;
+
+      sendToRenderer('build:status', { running: true, label: msg('building') });
+      const xcodebuild = xcodeTool(developer, 'xcodebuild');
+      const steps = [buildIos(made, place, apple.for), ...(apple.for === 'simulator' ? [] : [exportIpa(place)])];
+      for (const step of steps) {
+        const code = await command(xcodebuild, step, xcodeOutput());
+        timing.build += took();
+        if (stopped()) return stoppedResult;
+        if (code !== 0) return failed(`${msg('buildFailed')}: ${code}.`);
+      }
+      timing.outcome = 'succeeded';
+    } finally {
+      track('build', {
+        purpose: 'export', build_type: 'iOS', outcome: stopped() ? 'stopped' : timing.outcome, fresh,
+        configure_ms: timing.configure, build_ms: timing.build, jobs: availableParallelism(), target: 'default', cache: 'none',
+      });
+    }
+
+    const exported = await packIos(app, place, path.join(projectRoot, exportFolderName));
+    if (apple.for !== 'simulator') {
+      return { ...exportedAs(projectRoot, exported, [
+        apple.for === 'store' ? 'exportedStore' : 'exportedDevices', ...(apple.for === 'store' && /^com\.example\./i.test(settings.id) ? ['exportedExampleId' as const] : []),
+      ]), xcode: true };
+    }
+    sendToRenderer('build:status', { running: true, label: msg('iosStarting') });
+    const simulator = await findSimulator(developer).catch((): null => null);
+    let started = simulator !== null;
+    if (simulator) {
+      for (const [program, ...args] of startInSimulator(developer, simulator, exported.app, settings)) {
+        started = started && await command(program, args) === 0;
+        if (stopped()) return stoppedResult;
+      }
+    }
+    const result = exportedAs(projectRoot, exported, [started ? 'exportedSimulator' : 'exportedNoSimulator']);
+    return { ...result, message: result.message.replace('{name}', () => simulator?.name ?? ''), xcode: true };
+  });
+};
+
+const openInXcode = async (): Promise<void> => {
+  const developer = await findXcode(processEnvironment(resolveToolchain(requireProjectRoot())));
+  if (!developer || !xcodeProject || !existsSync(xcodeProject)) throw new Error(msg('iosNoProject'));
+  await openXcode(developer, xcodeProject);
+};
+
+const exportProject = async (target: unknown, icons: unknown, phone?: unknown): Promise<GlistExportResult> => {
   const projectRoot = requireProjectRoot();
   sendToRenderer('build:output', outputBanner(msg('outputExport')));
   const settings = await readExportSettings(projectRoot);
   const problem = settingsProblem(settings);
   if (problem) return { success: false, message: msg(exportProblems[problem]) };
   exportIcons = readIconSizes(icons);
+  const { iconColor, key, apple } = (phone ?? {}) as Partial<Record<keyof GlistPhoneExport, unknown>>;
+  if (target === 'ios') return exportIos(projectRoot, settings, appleExport(apple));
   return target === 'android' ? exportAndroid(projectRoot, settings, typeof iconColor === 'string' ? iconColor : '', signingKey(key))
     : exportDesktopOrWeb(projectRoot, target === 'web', settings);
 };
@@ -2395,6 +2502,7 @@ export const studio: Handlers = {
   setExportSettings,
   exportProject,
   createSigningKey,
+  openInXcode,
   setAgentTools,
   setEditorContext,
   listTargets,

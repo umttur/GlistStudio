@@ -37,7 +37,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 // Settings from anywhere, with a default for each that is not of its kind.
 export const exportSettings = (value: unknown, defaults: GlistExportSettings): GlistExportSettings => {
   const given = isObject(value) ? value : {};
-  const text = (key: 'name' | 'id' | 'version'): string => (typeof given[key] === 'string' ? (given[key] as string).trim() : defaults[key]);
+  const text = (key: 'name' | 'id' | 'version' | 'reason'): string => (typeof given[key] === 'string' ? (given[key] as string).trim() : defaults[key]);
   return {
     name: text('name'), id: text('id'), version: text('version'),
     build: typeof given.build === 'number' ? given.build : defaults.build,
@@ -46,6 +46,7 @@ export const exportSettings = (value: unknown, defaults: GlistExportSettings): G
     fullscreen: typeof given.fullscreen === 'boolean' ? given.fullscreen : defaults.fullscreen,
     permissions: Array.isArray(given.permissions)
       ? [...new Set(given.permissions.filter((name): name is string => typeof name === 'string').map((name) => name.trim()).filter(Boolean))] : defaults.permissions,
+    reason: text('reason'),
   };
 };
 
@@ -92,7 +93,7 @@ const defaultSettings = (projectRoot: string): GlistExportSettings => {
   const main = read('src', 'main.cpp');
   return {
     name, id: `com.example.${word || 'app'}`, version: '1.0', build: 1, console: startsWithoutWindow(main),
-    orientation: startOrientation(main), fullscreen: true, permissions: ['internet'],
+    orientation: startOrientation(main), fullscreen: true, permissions: ['internet'], reason: '',
   };
 };
 

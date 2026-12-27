@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
-import { existsSync, promises as fs, readdirSync, readFileSync, type Dirent } from 'node:fs';
+import { existsSync, promises as fs, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { exportPlace, type ExportedApp } from './app-export';
+import { exportPlace, writeFiles, type ExportedApp } from './app-export';
 import type { IconSizes } from './app-icon';
 import { fileNameOf } from './export-settings';
 import { newest } from './native-libraries';
@@ -407,24 +407,10 @@ android.native.buildOutput=verbose
   return files;
 };
 
-// The project written into its folder, where only what changed is written, so
-// Gradle builds only that again, and what an earlier one had and this one does not goes.
 export const writeAndroidProject = async (app: AndroidApp, folder: string, wrapper: string): Promise<void> => {
   const files = androidProject(app, folder);
   files.set('gradle/wrapper/gradle-wrapper.jar', await fs.readFile(wrapper));
-  const resources = path.join(folder, 'app', 'res');
-  const before = await fs.readdir(resources, { recursive: true, withFileTypes: true }).catch((): Dirent[] => []);
-  for (const entry of before.filter((each) => each.isFile())) {
-    const file = path.join(entry.parentPath, entry.name);
-    if (!files.has(slashes(path.relative(folder, file)))) await fs.rm(file);
-  }
-  for (const [name, content] of files) {
-    const file = path.join(folder, ...name.split('/'));
-    const data = Buffer.from(content);
-    if ((await fs.readFile(file).catch((): null => null))?.equals(data)) continue;
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, data);
-  }
+  await writeFiles(folder, files, 'app/res');
 };
 
 // ---- The build
