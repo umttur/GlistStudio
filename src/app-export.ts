@@ -3,7 +3,7 @@ import { existsSync, promises as fs, readdirSync, type Dirent } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { icnsFile, icoFile, type IconSizes } from './app-icon';
-import { fileNameOf } from './export-settings';
+import { fileNameOf, plainFileName } from './export-settings';
 import {
   elfFacts, isApiSet, isLinuxSystemLibrary, isMacSystemLibrary, isWindowsOwn, newest, peImports, readLdd, readOtool, replaceElfText, type MachFacts,
 } from './native-libraries';
@@ -40,7 +40,13 @@ __attribute__((constructor(101))) static void glistStudioStart() {
 	wchar_t* name = wcsrchr(folder, L'\\\\');
 	if(name == nullptr) return;
 	name[1] = 0;
-	SetCurrentDirectoryW(folder);
+	// The engine reads its folder in the computer's code page; with letters that
+	// page lacks, it gets the folder's short name, which has none of them.
+	BOOL lost = FALSE;
+	if(GetACP() != CP_UTF8) WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, folder, -1, nullptr, 0, nullptr, &lost);
+	static wchar_t brief[32768];
+	const DWORD size = lost ? GetShortPathNameW(folder, brief, 32768) : 0;
+	SetCurrentDirectoryW(size > 0 && size < 32768 ? brief : folder);
 }
 #else
 #include <climits>
@@ -136,7 +142,7 @@ BEGIN
 	BEGIN
 		BLOCK "040904B0"
 		BEGIN
-${value('FileDescription', settings.name)}${value('ProductName', settings.name)}${value('FileVersion', settings.version)}${value('ProductVersion', settings.version)}${value('OriginalFilename', `${fileNameOf(settings.name)}.exe`)}\t\tEND
+${value('FileDescription', settings.name)}${value('ProductName', settings.name)}${value('FileVersion', settings.version)}${value('ProductVersion', settings.version)}\t\tEND
 	END
 	BLOCK "VarFileInfo"
 	BEGIN
@@ -360,7 +366,7 @@ const macLibraries = async (program: string, folders: string[]): Promise<{ libra
   return { libraries: [...libraries.values()], program: facts, names };
 };
 
-const plistText = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const markupText = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // The camera and the microphone are asked for with a reason, or macOS ends the app.
 const infoPlist = (settings: GlistExportSettings, name: string, minimum: string, icon: boolean): string => {
@@ -376,7 +382,7 @@ const infoPlist = (settings: GlistExportSettings, name: string, minimum: string,
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-${values.map(([key, value]) => `\t<key>${key}</key>\n\t<string>${plistText(value)}</string>\n`).join('')}\t<key>NSHighResolutionCapable</key>
+${values.map(([key, value]) => `\t<key>${key}</key>\n\t<string>${markupText(value)}</string>\n`).join('')}\t<key>NSHighResolutionCapable</key>
 \t<true/>
 </dict>
 </plist>
@@ -478,7 +484,7 @@ const zipOrNot = async (folder: string, archive: string, prefix: string): Promis
 // The app for this computer's system, in place of the one exported before.
 export const exportDesktop = async (app: AppToExport): Promise<ExportedApp> => {
   const system = desktopSystem();
-  const name = fileNameOf(app.settings.name);
+  const name = system === 'Windows' ? plainFileName(app.settings.name, path.parse(app.program).name) : fileNameOf(app.settings.name);
   const place = await exportPlace(app.output, system);
   const bundle = system === 'macOS' && !app.settings.console;
   const target = path.join(place, bundle ? `${name}.app` : name);
@@ -494,22 +500,75 @@ export const exportDesktop = async (app: AppToExport): Promise<ExportedApp> => {
   return { ...facts, app: target, archive };
 };
 
-// The page a web build made, as index.html, which sites that host games open first.
+// The exported app's own page, in place of Emscripten's, which has its logo and
+// a box of messages on it: the app in the middle, no larger than the window,
+// and how much has loaded until it starts. The engine looks for #canvas.
+const appPage = (title: string, script: string, icon: boolean): string => `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+${icon ? '<link rel="icon" href="icon.png">\n' : ''}<style>
+html, body { height: 100%; margin: 0; overflow: hidden; background: #000; }
+canvas { position: absolute; inset: 0; max-width: 100%; max-height: 100%; margin: auto; outline: none; touch-action: none; }
+#loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #999; font: 14px system-ui, sans-serif; }
+#loading[hidden] { display: none; }
+#loading img { width: 96px; height: 96px; }
+progress { width: 200px; height: 4px; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1"></canvas>
+<div id="loading">${icon ? '<img src="icon.png" alt="">' : ''}<progress></progress><span id="problem" role="alert"></span></div>
+<script>
+const canvas = document.getElementById('canvas');
+const loading = document.getElementById('loading');
+const bar = loading.querySelector('progress');
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+// Inside another page, as on sites for games, keys go to the app once it is clicked.
+canvas.addEventListener('pointerdown', () => canvas.focus());
+const failed = (message) => {
+	loading.hidden = false;
+	bar.hidden = true;
+	document.getElementById('problem').textContent = message;
+};
+var Module = {
+	canvas,
+	setStatus(text) {
+		const loaded = /\\((\\d+(?:\\.\\d+)?)\\/(\\d+)\\)/.exec(text);
+		if (loaded) { bar.max = Number(loaded[2]); bar.value = Number(loaded[1]); }
+	},
+	onRuntimeInitialized() { started = true; loading.hidden = true; canvas.focus(); },
+	onAbort(reason) { failed(String(reason)); },
+};
+let started = false;
+addEventListener('error', (event) => { if (!started) failed(event.message); });
+addEventListener('unhandledrejection', (event) => { if (!started) failed(String(event.reason?.message ?? event.reason)); });
+</script>
+<script async src="${script}"></script>
+</body>
+</html>
+`;
+
+// The page a web build made, as index.html, which sites that host games open
+// first, and all it loads: the engine is a module of its own (.so) when the
+// project builds it shared.
 export const exportWeb = async (settings: GlistExportSettings, icons: IconSizes, buildDirectory: string, page: string, output: string): Promise<ExportedApp> => {
   const name = fileNameOf(settings.name);
   const place = await exportPlace(output, 'Web');
   const target = path.join(place, name);
   await fs.rm(target, { recursive: true, force: true });
   await fs.mkdir(target);
-  for (const extension of ['js', 'wasm', 'data']) {
-    const file = path.join(buildDirectory, `${page}.${extension}`);
-    if (existsSync(file)) await fs.copyFile(file, path.join(target, path.basename(file)));
-  }
+  const files = (await fs.readdir(buildDirectory)).filter((file) => [`${page}.js`, `${page}.wasm`, `${page}.data`].includes(file) || file.endsWith('.so'));
+  for (const file of files) await fs.copyFile(path.join(buildDirectory, file), path.join(target, file));
   const icon = icons.get(256) ?? icons.get(128);
   if (icon) await fs.writeFile(path.join(target, 'icon.png'), icon);
-  const title = plistText(settings.name);
-  const html = (await fs.readFile(path.join(buildDirectory, `${page}.html`), 'utf8'))
-    .replace(/<title>[^<]*<\/title>/i, () => `<title>${title}</title>${icon ? '<link rel="icon" href="icon.png">' : ''}`);
+  const title = markupText(settings.name);
+  const built = await fs.readFile(path.join(buildDirectory, `${page}.html`), 'utf8');
+  // One the project makes itself stays, with the app's name and icon.
+  const html = /emscripten_border/.test(built) ? appPage(title, encodeURIComponent(`${page}.js`), Boolean(icon))
+    : built.replace(/<title>[^<]*<\/title>/i, () => `<title>${title}</title>${icon ? '<link rel="icon" href="icon.png">' : ''}`);
   await fs.writeFile(path.join(target, 'index.html'), html, 'utf8');
   const archive = archiveOf(place, settings, 'Web', 'zip');
   await fs.rm(archive, { force: true });

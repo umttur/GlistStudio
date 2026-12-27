@@ -6,7 +6,7 @@ import path from 'node:path';
 import { deflateSync, crc32 } from 'node:zlib';
 import { icnsFile, icoFile, readIconSizes } from '../src/app-icon.ts';
 import { exportConfigureArgs, exportDesktop, exportWeb, MissingLibraries, windowsLibraries } from '../src/app-export.ts';
-import { exportSettings, fileNameOf, readExportSettings, saveExportSettings, settingsProblem, startsWithoutWindow } from '../src/export-settings.ts';
+import { exportSettings, fileNameOf, plainFileName, readExportSettings, saveExportSettings, settingsProblem, startsWithoutWindow } from '../src/export-settings.ts';
 import { isLinuxSystemLibrary, isWindowsOwn, newest, peImports, readLdd, readOtool } from '../src/native-libraries.ts';
 import { zipFolder } from '../src/zip-file.ts';
 
@@ -108,6 +108,8 @@ try {
   assert.equal(fileNameOf('con'), '_con');
   assert.equal(fileNameOf('Şarkı'), 'Şarkı');
   assert.equal(fileNameOf('???'), 'App');
+  assert.equal(plainFileName('Şarkı: Öğle Işığı', 'Demo'), 'Sarki Ogle Isigi');
+  assert.equal(plainFileName('Игра', 'Demo'), 'Demo');
 
   // ---- Icons
   const icons = readIconSizes(Object.fromEntries([16, 32, 64, 128, 256, 512].map((size) => [size, png(size).toString('base64')])));
@@ -211,12 +213,22 @@ Load command 4
 
   // ---- For the web: the page as index.html, with the app's name and icon
   for (const [extension, content] of Object.entries({ html: '<head><title>Emscripten-Generated Code</title></head><script src="Demo.js"></script>', js: 'js', wasm: 'wasm', data: 'data' })) write(`web/Demo.${extension}`, content);
+  write('web/libGlistEngine.so', 'the engine');
+  write('web/CMakeCache.txt');
   const settings = { name: 'A & B', id: 'com.example.ab', version: '1.2', build: 4, console: false };
   const page = await exportWeb(settings, icons, at('web'), 'Demo', at('_export'));
   assert.equal(page.archive, at('_export/Web/A & B 1.2 Web.zip'));
-  assert.deepEqual(readdirSync(page.app).sort(), ['Demo.data', 'Demo.js', 'Demo.wasm', 'icon.png', 'index.html']);
+  assert.deepEqual(readdirSync(page.app).sort(), ['Demo.data', 'Demo.js', 'Demo.wasm', 'icon.png', 'index.html', 'libGlistEngine.so']);
   assert.match(readFileSync(path.join(page.app, 'index.html'), 'utf8'), /<title>A &amp; B<\/title><link rel="icon" href="icon\.png">/);
   assert.equal(readFileSync(at('_export/.gitignore'), 'utf8'), '*\n');
+  // Emscripten's own page gives way to the app's.
+  write('web/Demo.html', '<title>Emscripten-Generated Code</title><div class=emscripten_border><canvas id=canvas></canvas></div><script async src=Demo.js></script>');
+  const shown = readFileSync(path.join((await exportWeb(settings, new Map(), at('web'), 'Demo', at('_export'))).app, 'index.html'), 'utf8');
+  assert.match(shown, /<title>A &amp; B<\/title>/);
+  assert.match(shown, /<canvas id="canvas"/);
+  assert.match(shown, /<script async src="Demo\.js"><\/script>/);
+  assert.ok(!/emscripten|icon\.png/i.test(shown));
+  assert.ok(shown.includes(String.raw`/\((\d+(?:\.\d+)?)\/(\d+)\)/`), 'its script as written');
 
   // ---- For this computer: an app with a library of its own, which loads another
   // in a folder CMake alone knows, a framework on macOS, built with the export's CMake include.
@@ -244,10 +256,13 @@ target_link_libraries(Engine PRIVATE Deep)
     write(`${app}/main.cpp`, `#include <fstream>
 #include <iostream>
 #include <string>
+#include <unistd.h>
 int engine();
 int main() {
+	// The assets as the engine finds them.
+	char folder[256];
 	std::string line;
-	std::ifstream file("assets/files/word.txt");
+	std::ifstream file(std::string(getcwd(folder, sizeof(folder))) + "/assets/files/word.txt");
 	std::getline(file, line);
 	std::cout << line << " " << engine() << std::endl;
 	return 0;
@@ -279,15 +294,15 @@ int main() {
     if (!windows) assert.match(plain.minimum, /^\d+\.\d+/);
 
     // Elsewhere, with what it was built with gone, started from another folder, on a PATH with only the system's.
-    renameSync(at(app, '_export'), at('moved'));
+    renameSync(at(app, '_export'), at('taşındı ığ'));
     rmSync(at(app), { recursive: true });
     const environment = windows ? { SystemRoot: process.env.SystemRoot, PATH: path.join(process.env.SystemRoot, 'System32') } : { PATH: '/usr/bin:/bin' };
     const start = (file) => {
       const { status, stdout, stderr, error } = spawnSync(file, [], { cwd: path.parse(root).root, env: environment, encoding: 'utf8' });
       assert.equal(stdout?.trim(), 'found 42', `${file}: ${status} ${stderr} ${error ?? ''}`);
     };
-    const moved = (file) => at('moved', path.relative(at(app, '_export'), file));
-    const name = 'Şarkı & Oyun';
+    const moved = (file) => at('taşındı ığ', path.relative(at(app, '_export'), file));
+    const name = windows ? 'Sarki & Oyun' : 'Şarkı & Oyun';
     start(path.join(moved(plain.app), windows ? `${name}.exe` : name));
     assert.deepEqual(readdirSync(path.join(moved(plain.app), 'assets')).sort(), ['files', 'fonts'], 'folders stay, empty too');
     assert.deepEqual(readdirSync(path.join(moved(plain.app), 'assets', 'files')), ['word.txt'], 'and Glist\'s notes in them do not');

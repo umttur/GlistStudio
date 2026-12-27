@@ -90,3 +90,12 @@ export const fileNameOf = (name: string): string => {
   const plain = name.replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, '').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '');
   return !plain ? 'App' : /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(plain) ? `_${plain}` : plain;
 };
+
+// The same in ASCII, as Şarkı is Sarki, for Windows: the engine reads its
+// folder's name in the computer's code page, which may lack its letters.
+const spelled: Record<string, string> = { ı: 'i', ß: 'ss', æ: 'ae', Æ: 'AE', œ: 'oe', Œ: 'OE', ø: 'o', Ø: 'O', ł: 'l', Ł: 'L', đ: 'd', Đ: 'D' };
+export const plainFileName = (name: string, otherwise: string): string => {
+  // eslint-disable-next-line no-control-regex
+  const plain = name.replace(/[ıßæÆœŒøØłŁđĐ]/g, (letter) => spelled[letter]).normalize('NFD').replace(/[^\x20-\x7e]/g, '');
+  return /[A-Za-z0-9]/.test(plain) ? fileNameOf(plain) : fileNameOf(otherwise);
+};
