@@ -155,6 +155,7 @@
             <div class="panel-heading">
               <div class="panel-title"><span data-i18n="pluginsTitle">PLUGINS</span></div>
               <div class="explorer-actions">
+                <button id="plugin-sources" class="heading-action" type="button" title="Plugin Sources" data-i18n-title="pluginSources"><i data-icon="add"></i></button>
                 <button id="plugins-refresh" class="heading-action" type="button" title="Refresh" data-i18n-title="gitRefresh"><i data-icon="refresh"></i></button>
               </div>
             </div>
@@ -298,6 +299,25 @@
           <button type="button" id="project-picker-new" data-i18n="newProject">New Project</button>
           <button type="button" id="project-picker-cancel" data-i18n="cancel">Cancel</button>
         </div>
+      </dialog>
+
+      <dialog id="plugin-sources-dialog" class="studio-dialog plugin-sources-dialog">
+        <form method="dialog" id="plugin-source-form">
+          <h2 data-i18n="pluginSources">Plugin Sources</h2>
+          <ul id="plugin-sources-list" class="plugin-sources"></ul>
+          <label for="plugin-source-address" data-i18n="pluginSourceAddress">Add a source</label>
+          <input id="plugin-source-address" type="text" placeholder="https://gitlab.example.com/name" autocomplete="off" spellcheck="false" required />
+          <p class="dialog-hint" data-i18n="pluginSourceHint">A user, a group or one project on a GitLab server or on GitHub. From a user or a group, only projects whose names start with gip are listed.</p>
+          <label for="plugin-source-token" data-i18n="pluginSourceToken">Access token, if the server needs a sign-in</label>
+          <input id="plugin-source-token" type="password" autocomplete="off" spellcheck="false" />
+          <p class="dialog-hint" data-i18n="pluginSourceTokenHint">From GitLab, with the scopes read_api and read_repository. Git's credential store on this computer keeps it.</p>
+          <p id="plugin-source-message" class="dialog-error" role="alert"></p>
+          <div class="dialog-actions">
+            <button type="button" id="plugin-source-token-page" class="dialog-action-left" data-i18n="pluginSourceTokenPage" hidden>Create a Token in GitLab</button>
+            <button type="button" id="plugin-sources-close" data-i18n="close">Close</button>
+            <button type="submit" id="plugin-source-add" class="primary" data-i18n="pluginAdd">Add</button>
+          </div>
+        </form>
       </dialog>
 
       <dialog id="new-project-dialog" class="studio-dialog">

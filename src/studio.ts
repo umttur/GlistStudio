@@ -2063,6 +2063,7 @@ const plugins = createPluginService({
   report: (entry) => sendToRenderer('git:console', entry),
   language: () => language,
   isProtected: (folder, remote, branch) => git.protects(folder, remote, branch),
+  home: studioHome,
 });
 
 // Git, for the Commit view and the Git panel (see git-service.ts).

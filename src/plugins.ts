@@ -5,11 +5,13 @@ import { createCheckouts, githubForks, gitMessage, gitRunner } from './checkout-
 import { pluginsInCmake, setPluginUsed } from './cmake';
 import { defaultProtection, matchesBranch } from './git-protection';
 import { languages, type Language, type Words } from './languages';
+import { createPluginSources, remoteParts, type SourcePlugin } from './plugin-sources';
 
 // The Plugins view: the plugins GlistPlugins publishes, the ones installed in
 // glistplugins beside the engine, installing one with git, and updating those
 // whose remotes include where they are published, the way the engine is
-// updated (checkout-update.ts).
+// updated (checkout-update.ts). Sources a person adds are listed with them
+// (plugin-sources.ts).
 
 export interface PluginContext {
   // The folder with GlistEngine, glistplugins and myglistapps.
@@ -23,6 +25,8 @@ export interface PluginContext {
   site?: string;
   raw?: string;
   language(): Language;
+  // Glist Studio's own folder, where the sources added are kept.
+  home(): string;
   // Tests list their own; see extraRepositories and hiddenPlugins.
   extras?: string[];
   hidden?: string[];
@@ -46,7 +50,8 @@ const listFor = 6 * 60 * 60 * 1000;
 const readmeLimit = 2 * 1024 * 1024;
 
 // owner: GlistPlugins, or the owner of one listed from elsewhere, as GitHub spells it.
-interface Repository { name: string; description: string; url: string; defaultBranch: string; owner: string; extra: boolean }
+// added: from a source on a server of its own, which its address and README come from.
+interface Repository { name: string; description: string; url: string; defaultBranch: string; owner: string; extra: boolean; added?: SourcePlugin }
 
 // A name as GitHub and a folder spell it, nothing that could pass for a path or an option.
 const validName = (name: unknown): name is string => typeof name === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name);
@@ -60,7 +65,8 @@ export const createPluginService = (context: PluginContext) => {
   const site = context.site ?? 'https://github.com';
   const raw = context.raw ?? 'https://raw.githubusercontent.com';
   let listed: { at: number; repositories: Repository[] } | null = null;
-  const git = gitRunner(context.environment, context.report, context.language);
+  const sources = createPluginSources({ home: context.home, environment: context.environment, language: context.language, api });
+  const git = gitRunner(sources.environment, context.report, context.language);
   const checkouts = createCheckouts({
     git,
     site,
@@ -86,7 +92,7 @@ export const createPluginService = (context: PluginContext) => {
   });
 
   // GlistPlugins' repositories and the ones listed from elsewhere, asked for at most every six hours.
-  const repositories = async (refresh: boolean): Promise<Repository[]> => {
+  const published = async (refresh: boolean): Promise<Repository[]> => {
     if (listed && !refresh && Date.now() - listed.at < listFor) return listed.repositories;
     const found: Repository[] = [];
     for (let page = 1; page <= 5; page += 1) {
@@ -104,8 +110,34 @@ export const createPluginService = (context: PluginContext) => {
     return listed.repositories;
   };
 
-  // How the list names where a plugin comes from: GlistPlugins, or owner/name for one from elsewhere.
-  const sourceOf = (repository: Repository): string => (repository.extra ? `${repository.owner}/${repository.name}` : organization);
+  const addressOf = (plugin: SourcePlugin): string => `${plugin.source.server}/${plugin.path}`;
+  const fromSource = (plugin: SourcePlugin): Repository => ({
+    name: plugin.name, description: plugin.description, url: addressOf(plugin), defaultBranch: plugin.defaultBranch,
+    owner: plugin.path.split('/').slice(0, -1).join('/'), extra: true, ...(plugin.source.kind === 'gitlab' ? { added: plugin } : {}),
+  });
+
+  // Those and the added sources' plugins, and what kept a list from being read.
+  // Two of one name would share a folder, so the first is listed: GlistPlugins'
+  // before a source's.
+  const everything = async (refresh: boolean): Promise<{ repositories: Repository[]; error?: string; problems: string[] }> => {
+    const [own, added] = await Promise.all([
+      published(refresh).then((repositories) => ({ repositories, error: '' }), (error: Error) => ({ repositories: [] as Repository[], error: error.message })),
+      sources.list(refresh),
+    ]);
+    const found = [...own.repositories];
+    added.flatMap((source) => source.plugins).map(fromSource).forEach((repository) => {
+      if (!found.some((other) => other.name.toLowerCase() === repository.name.toLowerCase())) found.push(repository);
+    });
+    return {
+      repositories: found, ...(own.error ? { error: own.error } : {}),
+      // Once for a server that several sources are on.
+      problems: [...new Set(added.flatMap(({ error }) => (error ? [error] : [])))],
+    };
+  };
+
+  // How the list names where a plugin comes from: GlistPlugins, owner/name on GitHub, or a server and the path there.
+  const sourceOf = (repository: Repository): string => (repository.added ? `${repository.added.source.host}/${repository.added.path}`
+    : repository.extra ? `${repository.owner}/${repository.name}` : organization);
 
   const usedNames = async (): Promise<string[]> => {
     const file = context.projectCmake();
@@ -113,9 +145,9 @@ export const createPluginService = (context: PluginContext) => {
     return pluginsInCmake(await fs.readFile(file, 'utf8').catch(() => '')).map((name) => name.toLowerCase());
   };
 
-  // The repository a plugin is published in, as owner/name.
-  const repositoryOf = (plugin: Pick<GlistPlugin, 'name' | 'source'>): string =>
-    (plugin.source?.includes('/') ? plugin.source : `${organization}/${plugin.name}`);
+  // The repository a plugin is published in, as owner/name, or its address on a server of its own.
+  const repositoryOf = (plugin: Pick<GlistPlugin, 'name' | 'source' | 'address'>): string =>
+    plugin.address ?? (plugin.source?.includes('/') ? plugin.source : `${organization}/${plugin.name}`);
 
   // An installed plugin against where it is published, fetching first when asked.
   const inspect = async (plugin: GlistPlugin, fetch = false): Promise<Partial<GlistPlugin>> => {
@@ -123,29 +155,42 @@ export const createPluginService = (context: PluginContext) => {
     return { ...state, official: Boolean(state.remote) };
   };
 
+  // An installed plugin that no list has now, as when its server cannot be
+  // reached, still comes from the source its remote is at.
+  const installedFrom = async (folder: string): Promise<Partial<GlistPlugin>> => {
+    if (!existsSync(path.join(folder, '.git'))) return {};
+    const remotes = (await git(['config', '--get-regexp', '^remote\\..*\\.url$'], folder)).stdout.split('\n').map((line) => remoteParts(line.slice(line.indexOf(' ') + 1)));
+    for (const source of await sources.sources()) {
+      const at = remoteParts(source.address);
+      const remote = remotes.find((each) => each && at && each.host === at.host && `${each.path}/`.toLowerCase().startsWith(`${at.path}/`.toLowerCase()));
+      if (remote) return { url: `${source.server}/${remote.path}`, ...(source.kind === 'github' ? { source: remote.path } : { source: `${source.host}/${remote.path}`, address: `${source.server}/${remote.path}` }) };
+    }
+    return {};
+  };
+
   const listPlugins = async (refresh?: unknown): Promise<GlistPluginList> => {
     const gitFound = (await git(['--version'], homedir())).code === 0;
-    let available: Repository[] = [];
-    let error: string | undefined;
-    try { available = await repositories(refresh === true); } catch (failure) { error = failure instanceof Error ? failure.message : String(failure); }
+    const { repositories: available, error, problems } = await everything(refresh === true);
     const folders = await fs.readdir(pluginsFolder(), { withFileTypes: true }).catch((): Array<{ name: string; isDirectory(): boolean }> => []);
     const installed = new Map(folders.filter((entry) => entry.isDirectory() && validName(entry.name)).map((entry) => [entry.name.toLowerCase(), entry.name]));
     const used = await usedNames();
     const plugins: GlistPlugin[] = available.map((repository) => ({
       name: repository.name, description: repository.description, url: repository.url, defaultBranch: repository.defaultBranch,
-      source: sourceOf(repository), installed: installed.has(repository.name.toLowerCase()), used: used.includes(repository.name.toLowerCase()),
+      source: sourceOf(repository), ...(repository.added ? { address: addressOf(repository.added) } : {}), installed: installed.has(repository.name.toLowerCase()), used: used.includes(repository.name.toLowerCase()),
     }));
     // Installed ones the list does not have are shown too, as they are, but hidden ones stay hidden.
     installed.forEach((folder, key) => {
       if (hidden.has(key) || plugins.some((plugin) => plugin.name.toLowerCase() === key)) return;
       plugins.push({ name: folder, description: '', url: '', source: organization, installed: true, used: used.includes(key) });
     });
+    const added = await sources.sources();
     for (const plugin of plugins) {
       if (!plugin.installed) continue;
       plugin.folder = path.join(pluginsFolder(), installed.get(plugin.name.toLowerCase()) ?? plugin.name);
+      if (gitFound && !plugin.url && added.length > 0) Object.assign(plugin, await installedFrom(plugin.folder));
       if (gitFound) Object.assign(plugin, await inspect(plugin));
     }
-    return { plugins: plugins.sort((a, b) => a.name.localeCompare(b.name)), folder: pluginsFolder(), gitFound, ...(error ? { error } : {}) };
+    return { plugins: plugins.sort((a, b) => a.name.localeCompare(b.name)), folder: pluginsFolder(), gitFound, ...(error ? { error } : {}), ...(problems.length > 0 ? { problems } : {}) };
   };
 
   // Fetches the new commits of every installed plugin that has its source as a remote.
@@ -165,12 +210,13 @@ export const createPluginService = (context: PluginContext) => {
 
   const installPlugin = async (name: unknown): Promise<GlistPluginResult> => {
     if (!validName(name)) return failed(say('badName'));
-    const repository = (await repositories(false)).find((entry) => entry.name === name);
-    if (!repository) return failed(say('notPublished', { name }));
+    const { repositories, error } = await everything(false);
+    const repository = repositories.find((entry) => entry.name === name);
+    if (!repository) return failed(error ?? say('notPublished', { name }));
     const target = path.join(pluginsFolder(), repository.name);
     if (existsSync(target)) return failed(say('installedAlready', { name: repository.name }));
     await fs.mkdir(pluginsFolder(), { recursive: true });
-    const result = await git(['clone', '--quiet', `${site}/${repository.owner}/${repository.name}.git`, target], pluginsFolder(), true);
+    const result = await git(['clone', '--quiet', `${repository.added ? addressOf(repository.added) : `${site}/${repository.owner}/${repository.name}`}.git`, target], pluginsFolder(), true);
     if (result.code !== 0) {
       await fs.rm(target, { recursive: true, force: true });
       return failed(gitMessage(result, say('cloneStopped', { code: String(result.code) })));
@@ -207,10 +253,10 @@ export const createPluginService = (context: PluginContext) => {
   const readmes = new Map<string, GlistPluginReadme>();
   const pluginReadme = async (name: unknown): Promise<GlistPluginReadme> => {
     if (!validName(name)) throw new Error(say('badName'));
-    const known = (await repositories(false).catch((): Repository[] => [])).find((entry) => entry.name.toLowerCase() === name.toLowerCase());
+    const known = (await everything(false)).repositories.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
     const folder = (await fs.readdir(pluginsFolder()).catch((): string[] => [])).find((entry) => entry.toLowerCase() === name.toLowerCase());
     const repository = known ? `${known.owner}/${known.name}` : `${organization}/${folder ?? name}`;
-    const page = `https://github.com/${repository}/blob/${known?.defaultBranch ?? 'HEAD'}/`;
+    const page = known?.added ? `${addressOf(known.added)}/-/blob/${known.defaultBranch}/` : `https://github.com/${repository}/blob/${known?.defaultBranch ?? 'HEAD'}/`;
     const files = folder ? await fs.readdir(path.join(pluginsFolder(), folder)).catch((): string[] => []) : [];
     const local = files.filter((file) => /^readme(\.(md|markdown|txt))?$/i.test(file)).sort((a, b) => Number(!/\.md$/i.test(a)) - Number(!/\.md$/i.test(b)))[0];
     if (folder && local) {
@@ -218,8 +264,15 @@ export const createPluginService = (context: PluginContext) => {
       if ((await fs.stat(file)).size > readmeLimit) throw new Error(say('readmeTooLarge'));
       return { text: await fs.readFile(file, 'utf8'), page };
     }
-    const cached = readmes.get(repository.toLowerCase());
+    const key = known?.added ? addressOf(known.added).toLowerCase() : repository.toLowerCase();
+    const cached = readmes.get(key);
     if (cached) return cached;
+    if (known?.added) {
+      const readme = await sources.readme(known.added);
+      if (readme.text.length > readmeLimit) throw new Error(say('readmeTooLarge'));
+      readmes.set(key, readme);
+      return readme;
+    }
     const get = (address: string, accept: string): Promise<Response> => fetch(address, {
       headers: { Accept: accept, 'User-Agent': 'Glist Studio' }, signal: AbortSignal.timeout(15000),
     });
@@ -229,9 +282,12 @@ export const createPluginService = (context: PluginContext) => {
     const text = response.ok ? await response.text() : '';
     if (text.length > readmeLimit) throw new Error(say('readmeTooLarge'));
     const readme = { text, page };
-    readmes.set(repository.toLowerCase(), readme);
+    readmes.set(key, readme);
     return readme;
   };
 
-  return { listPlugins, checkPluginUpdates, installPlugin, updatePlugin, usePlugin, pluginReadme };
+  return {
+    listPlugins, checkPluginUpdates, installPlugin, updatePlugin, usePlugin, pluginReadme,
+    pluginSources: sources.describe, addPluginSource: sources.add, removePluginSource: sources.remove,
+  };
 };
