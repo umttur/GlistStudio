@@ -1415,6 +1415,26 @@ html[data-kind="light"] .monaco-editor { --blame-bar: 0.62 0.13; --blame-lift: 0
 .plugin-action.added svg.icon { color: var(--ui-success); }
 .plugin-action.added:hover, .plugin-action.added:focus-visible { border-color: var(--ui-danger); color: var(--ui-danger); background: transparent; }
 .plugin-action.added:hover svg.icon, .plugin-action.added:focus-visible svg.icon { color: var(--ui-danger); }
+/* Run > Export: what it is for, and what the app is called and known by. */
+.export-dialog { width: min(540px, calc((100vw - 32px) / var(--page-zoom, 1))); }
+.export-label { display: block; margin: 0 0 6px; color: var(--ui-fg); font-size: 12px; }
+.export-targets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.export-targets > .export-label { grid-column: 1 / -1; margin: 0; }
+.studio-dialog .export-target { position: relative; display: grid; gap: 3px; margin: 0; padding: 10px 12px; border: 1px solid var(--ui-border-strong); border-radius: 6px; cursor: pointer; }
+.studio-dialog .export-target input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.export-target strong { color: var(--ui-fg-strong); font-size: 13px; font-weight: 600; }
+.export-target span { color: var(--ui-fg-muted); font-size: 11px; }
+.export-target:hover { background: var(--ui-hover); }
+.export-target:has(input:checked) { border-color: var(--ui-accent); background: color-mix(in srgb, var(--ui-accent) 12%, transparent); }
+.export-target:has(input:focus-visible) { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+.export-app { display: flex; gap: 16px; margin-top: 12px; }
+.export-names { min-width: 0; flex: 1; }
+.export-icon { display: flex; flex: none; flex-direction: column; align-items: center; }
+.export-icon .export-label { align-self: flex-start; margin: 12px 0 6px; }
+.export-icon img { width: 72px; height: 72px; border: 1px solid var(--ui-border-strong); border-radius: 8px; background: var(--ui-bg); object-fit: contain; }
+.export-icon button { height: 24px; margin-top: 8px; padding: 0 9px; border: 1px solid var(--ui-border-strong); border-radius: 4px; color: var(--ui-fg); background: var(--ui-hover); font-size: 11px; cursor: pointer; }
+.export-icon button:hover { background: var(--ui-hover-strong); }
+.export-versions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .plugin-sources-dialog { width: min(560px, calc((100vw - 32px) / var(--page-zoom, 1))); }
 .plugin-sources { max-height: calc(34vh / var(--page-zoom, 1)); margin: 0 0 8px; padding: 0; overflow: auto; list-style: none; }
 .plugin-sources li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--ui-border); }

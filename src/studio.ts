@@ -37,7 +37,10 @@ import { glistRoot, studioHome } from './studio-places';
 import { githubRemotes, readRepositoryHead, type RepositoryHead } from './repository-head';
 import { checkShader } from './shader-check';
 import { isGlistEngine, isPublishedPlugin, track } from './metrics';
-import { cacheArguments, cacheFolder, cacheStats, cacheTakes, ccacheBuild, ccacheRuns, ccacheVersion, clearCache, configuredInclude, installCcache, installedCcache, removeCcache } from './build-cache';
+import { cacheArguments, cacheFolder, cacheIncludeFile, cacheStats, cacheTakes, ccacheBuild, ccacheRuns, ccacheVersion, clearCache, configuredInclude, installCcache, installedCcache, removeCcache } from './build-cache';
+import { desktopSystem, exportConfigureArgs, exportDesktop, exportFolderName, exportWeb, MissingLibraries, type ExportedApp } from './app-export';
+import { readIconSizes, type IconSizes } from './app-icon';
+import { appIconPath, exportSettings, readExportSettings, saveExportSettings, settingsProblem } from './export-settings';
 import { createRepairChecks } from './repair-checks';
 import { queryPattern } from './text-search';
 import { toolLanguage } from './tool-language';
@@ -612,7 +615,7 @@ const setCustomPath = (folders: unknown): string[] => {
 // Profile is Release with debug information and Tracy built in (tracy.ts), apart
 // from the Release build, so profiling never rebuilds what Run uses; Web is
 // built with Emscripten, for Run in Browser (web-build.ts).
-type BuildType = 'Release' | 'Debug' | 'Profile' | 'Web';
+type BuildType = 'Release' | 'Debug' | 'Profile' | 'Web' | 'Export';
 
 const buildDirectoryFor = (projectRoot: string, buildType: BuildType = 'Release'): string =>
   path.join(projectRoot, '_build', buildType);
@@ -769,11 +772,14 @@ const configureIn = async (projectRoot: string, buildDirectory: string, buildTyp
   await replaceMovedBuildDirectory(projectRoot, buildDirectory);
   await askForTargets(buildDirectory);
   if (buildType === 'Web') return configureWeb(projectRoot, buildDirectory, toolchain);
+  const cmakeType = buildType === 'Profile' ? 'RelWithDebInfo' : buildType === 'Export' ? 'Release' : buildType;
   const args = [
     '-S', projectRoot, '-B', buildDirectory,
-    `-DCMAKE_BUILD_TYPE=${buildType === 'Profile' ? 'RelWithDebInfo' : buildType}`, '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
+    `-DCMAKE_BUILD_TYPE=${cmakeType}`, '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
     ...(buildType === 'Profile' ? ['-DENABLE_TRACY=ON'] : []),
-    ...await cacheArguments(studioHome(), buildDirectory, await ccacheInUse()),
+    ...(buildType === 'Export'
+      ? await exportConfigureArgs(buildDirectory, await readExportSettings(projectRoot), exportIcons, await cacheIncludeFile(studioHome(), buildDirectory, await ccacheInUse()))
+      : await cacheArguments(studioHome(), buildDirectory, await ccacheInUse())),
   ];
   if (!existsSync(path.join(buildDirectory, 'CMakeCache.txt')) && toolchain.generator) args.push('-G', toolchain.generator);
   return runBuildCommand(toolchain.cmake, args, projectRoot, toolchain);
@@ -876,7 +882,7 @@ const cleanAndBuild = async (): Promise<ProcessResult> => {
 };
 
 // What a build was for, in usage data.
-type BuildPurpose = 'build' | 'clean' | 'run' | 'debug' | 'profile' | 'web';
+type BuildPurpose = 'build' | 'clean' | 'run' | 'debug' | 'profile' | 'web' | 'export';
 
 const configureAndBuild = async (buildType: BuildType = 'Release', purpose: BuildPurpose = 'build'): Promise<ProcessResult> => {
   if (building) return { success: false, message: msg('buildRunning') };
@@ -920,7 +926,7 @@ const configureAndBuild = async (buildType: BuildType = 'Release', purpose: Buil
     took();
     const buildCode = await runBuildCommand(
       // A bare --parallel lets make start every job at once.
-      toolchain.cmake, ['--build', buildDirectory, ...(chosenTarget && buildType !== 'Web' ? ['--target', chosenTarget] : []), '--parallel', String(availableParallelism())],
+      toolchain.cmake, ['--build', buildDirectory, ...(chosenTarget && buildType !== 'Web' && buildType !== 'Export' ? ['--target', chosenTarget] : []), '--parallel', String(availableParallelism())],
       projectRoot, toolchain,
     );
     timing.build = took();
@@ -1221,9 +1227,8 @@ const configureWeb = async (projectRoot: string, buildDirectory: string, toolcha
 const webAppName = async (projectRoot: string): Promise<string> =>
   appName(await fs.readFile(path.join(projectRoot, 'CMakeLists.txt'), 'utf8').catch(() => '')) ?? path.basename(projectRoot);
 const webServer = createWebServer();
-const runInBrowser = async (): Promise<GlistWebRun> => {
-  const projectRoot = requireProjectRoot();
-  sendToRenderer('run:output', outputBanner(msg('outputWeb')));
+// The page a web build makes, or why there is none.
+const buildWebPage = async (projectRoot: string, purpose: BuildPurpose): Promise<GlistWebRun> => {
   const location = await projectLocation();
   if (location?.blocks) return { success: false, message: location.message, location };
   if (!emsdkFor()) return { success: false, message: msg('webNoEmscripten'), missingEmscripten: true };
@@ -1231,16 +1236,107 @@ const runInBrowser = async (): Promise<GlistWebRun> => {
   if (!existsSync(path.join(workspace, 'glistplugins', 'gipWebGL', 'CMakeLists.txt'))) {
     return { success: false, message: msg('webNoPlugin'), missingPlugin: true };
   }
-  const build = await configureAndBuild('Web', 'web');
-  if (!build.success) return { success: false, message: `${msg('runCancelled')}: ${build.message}` };
-  const buildDirectory = buildDirectoryFor(projectRoot, 'Web');
+  const build = await configureAndBuild('Web', purpose);
+  if (!build.success) return { success: false, message: `${msg(purpose === 'export' ? 'exportCancelled' : 'runCancelled')}: ${build.message}` };
   const page = `${await webAppName(projectRoot)}.html`;
-  if (!existsSync(path.join(buildDirectory, page))) return { success: false, message: msg('webNoPage').replace('{name}', page) };
-  const port = await webServer.serve(buildDirectory);
+  if (!existsSync(path.join(buildDirectoryFor(projectRoot, 'Web'), page))) return { success: false, message: msg('webNoPage').replace('{name}', page) };
+  return build;
+};
+const runInBrowser = async (): Promise<GlistWebRun> => {
+  const projectRoot = requireProjectRoot();
+  sendToRenderer('run:output', outputBanner(msg('outputWeb')));
+  const built = await buildWebPage(projectRoot, 'web');
+  if (!built.success) return built;
+  const port = await webServer.serve(buildDirectoryFor(projectRoot, 'Web'));
+  const page = `${await webAppName(projectRoot)}.html`;
   const url = `http://127.0.0.1:${port}/${encodeURIComponent(page)}`;
   sendToRenderer('run:output', `\n> ${url}\n`);
   return { success: true, message: msg('webServed').replace('{url}', url), url };
 };
+// Run > Export: the app built for this computer or for the web, with all it
+// needs, into the project's _export folder (app-export.ts).
+let exportIcons: IconSizes = new Map();
+
+const exportProblems = { name: 'exportBadName', id: 'exportBadId', version: 'exportBadVersion', build: 'exportBadBuild' } as const;
+const exportFacts = { Windows: 'exportedWindows', macOS: 'exportedMac', Linux: 'exportedLinux' } as const;
+
+const exportState = async (): Promise<GlistExportState> => {
+  const projectRoot = requireProjectRoot();
+  const icon = path.join(projectRoot, appIconPath);
+  return { settings: await readExportSettings(projectRoot), system: desktopSystem(), icon: existsSync(icon) ? icon : null };
+};
+
+// The icon is the app's own, which its window has too; a new one takes its place.
+const setExportSettings = async (given: unknown, icon: unknown): Promise<GlistExportSettings> => {
+  const projectRoot = requireProjectRoot();
+  const settings = exportSettings(given, await readExportSettings(projectRoot));
+  const problem = settingsProblem(settings);
+  if (problem) throw new Error(msg(exportProblems[problem]));
+  await saveExportSettings(projectRoot, settings);
+  if (typeof icon === 'string' && icon) {
+    const png = Buffer.from(icon, 'base64');
+    if (png.toString('latin1', 1, 4) !== 'PNG') throw new Error(msg('fileRequired'));
+    await fs.mkdir(path.join(projectRoot, path.dirname(appIconPath)), { recursive: true });
+    await fs.writeFile(path.join(projectRoot, appIconPath), png);
+  }
+  return settings;
+};
+
+const exportProject = async (target: unknown, icons: unknown): Promise<GlistExportResult> => {
+  const projectRoot = requireProjectRoot();
+  const web = target === 'web';
+  sendToRenderer('build:output', outputBanner(msg('outputExport')));
+  const settings = await readExportSettings(projectRoot);
+  const problem = settingsProblem(settings);
+  if (problem) return { success: false, message: msg(exportProblems[problem]) };
+  exportIcons = readIconSizes(icons);
+  const built: GlistWebRun = web ? await buildWebPage(projectRoot, 'export') : await configureAndBuild('Export', 'export');
+  if (!built.success) {
+    if (built.missingEmscripten || built.missingPlugin) return built;
+    return { ...built, unbuilt: true, message: web ? built.message : `${msg('exportCancelled')}: ${built.message}` };
+  }
+  const buildDirectory = buildDirectoryFor(projectRoot, web ? 'Web' : 'Export');
+  const output = path.join(projectRoot, exportFolderName);
+  building = true;
+  buildGeneration += 1;
+  const generation = buildGeneration;
+  sendToRenderer('build:status', { running: true, label: msg('exporting') });
+  try {
+    let exported: ExportedApp;
+    if (web) exported = await exportWeb(settings, exportIcons, buildDirectory, await webAppName(projectRoot), output);
+    else {
+      const program = (await readTargets(projectRoot, 'Export')).find((entry) => entry.app)?.artifact;
+      if (!program || !existsSync(program)) return { success: false, message: msg('executableMissing') };
+      const toolchain = resolveToolchain(projectRoot);
+      exported = await exportDesktop({
+        settings, icons: exportIcons, program, buildDirectory, output, assets: path.join(projectRoot, 'assets'),
+        toolFolders: toolchain.toolBin ? [toolchain.toolBin] : [], pluginFolders: toolchain.pluginBins ?? [],
+      });
+    }
+    if (exported.libraries.length > 0) {
+      sendToRenderer('build:output', `\n${msg('exportLibraries').replace('{names}', () => exported.libraries.sort((a, b) => a.localeCompare(b)).join(', '))}\n`);
+    }
+    const shown = (file: string): string => path.relative(projectRoot, file);
+    const words = [msg(exported.archive ? 'exported' : 'exportedNoArchive'), msg(web ? 'exportedWeb' : exportFacts[desktopSystem()])];
+    const values: Record<string, string> = {
+      app: shown(exported.app), archive: exported.archive ? path.basename(exported.archive) : '', minimum: exported.minimum,
+      processor: process.arch === 'arm64' ? (process.platform === 'darwin' ? 'Apple silicon' : 'ARM64') : process.platform === 'darwin' ? 'Intel' : 'x86-64',
+    };
+    return {
+      success: true, folder: exported.archive ?? exported.app,
+      message: words.join(' ').replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole),
+    };
+  } catch (error) {
+    if (error instanceof MissingLibraries) return { success: false, message: msg('exportMissing').replace('{names}', () => error.names.join(', ')) };
+    return { success: false, message: `${msg('exportFailed')}: ${error instanceof Error ? error.message : String(error)}` };
+  } finally {
+    if (generation === buildGeneration) {
+      building = false;
+      sendToRenderer('build:status', { running: false, label: msg('ready') });
+    }
+  }
+};
+
 // Emscripten into the studio's folder, as its agents are: the SDK cloned at the
 // version web builds are made with, then installed and activated, about a
 // gigabyte, said in the Output panel as a build is.
@@ -2201,6 +2297,9 @@ export const studio: Handlers = {
   installProfiler,
   runInBrowser,
   installEmscripten,
+  exportState,
+  setExportSettings,
+  exportProject,
   setAgentTools,
   setEditorContext,
   listTargets,

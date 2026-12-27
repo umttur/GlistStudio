@@ -49,6 +49,7 @@ import { declarationAt } from './symbol-signature';
 import { cloneDialog, formDialog, identityDialog, pushDialog, type PushEntry } from './git-dialogs';
 import { PluginsView, pluginTarget } from './plugins-view';
 import { setUpPluginSources } from './plugin-sources-dialog';
+import { setUpExport } from './export-dialog';
 import { EngineView, engineTarget } from './engine-view';
 import { updateCheckout, type CheckoutTarget, type CheckoutUpdateHooks } from './checkout-updates';
 import { GitEditor } from './git-editor';
@@ -3650,36 +3651,64 @@ const runInBrowser = async (): Promise<void> => {
       const { url } = result;
       window.open(url, '_blank');
       notify({ text: result.message, kind: 'success', actions: [{ label: t('openInBrowser'), run: () => { window.open(url, '_blank'); } }] });
-    } else if (result.missingEmscripten) {
-      notify({ text: result.message, kind: 'error', actions: [{ label: t('installEmscripten'), run: () => { void installEmscripten(); } }] });
-    } else if (result.missingPlugin) {
-      notify({
-        text: result.message, kind: 'error',
-        actions: [{
-          label: t('installGipWebGL'),
-          run: () => {
-            void window.glistAPI.installPlugin('gipWebGL').then((installed) => {
-              notify({ text: installed.message, kind: installed.success ? 'success' : 'error' });
-              if (installed.success) void runInBrowser();
-            });
-          },
-        }],
-      });
+    } else if (result.missingEmscripten || result.missingPlugin) {
+      noticeWebNeeds(result, () => { void runInBrowser(); });
     } else {
       noticeBuildFailed(result);
     }
   });
 };
 
-// Emscripten into Glist Studio's folder, its output in the Output panel; then the run asked for.
-const installEmscripten = async (): Promise<void> => {
+// What a web build lacks, with a button that installs it and goes on.
+const noticeWebNeeds = (result: GlistWebRun, again: () => void): void => {
+  const action = result.missingEmscripten ? { label: t('installEmscripten'), run: () => { void installEmscripten(again); } } : {
+    label: t('installGipWebGL'),
+    run: () => {
+      void window.glistAPI.installPlugin('gipWebGL').then((installed) => {
+        notify({ text: installed.message, kind: installed.success ? 'success' : 'error' });
+        if (installed.success) again();
+      });
+    },
+  };
+  notify({ text: result.message, kind: 'error', actions: [action] });
+};
+
+// Run > Export: the dialog (export-dialog.ts), then the app built and packed
+// into the project's _export folder (app-export.ts).
+const exportProject = async (target: 'desktop' | 'web', icons: Record<number, string>): Promise<void> => {
+  if (!activeProject || isRunRunning || isBuildRunning || isStarting) return;
+  await whileStarting(async () => {
+    if (!(await saveProjectFiles())) return;
+    showPanel('output');
+    const run = outputHistory.begin('export');
+    buildLog = '';
+    const result = await window.glistAPI.exportProject(target, icons);
+    void reloadOpenFiles();
+    appendOutput(result.message, result.success ? 'success' : 'error', run);
+    outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
+    const again = (): void => { void exportProject(target, icons); };
+    if (result.success && result.folder) {
+      const { folder } = result;
+      notify({
+        text: result.message, kind: 'success',
+        actions: [{ label: t('showInFolder'), run: () => { window.glistAPI.showInExplorer(folder).catch((error) => noticeFailed('showFailed', error)); } }],
+      });
+    } else if (result.missingEmscripten || result.missingPlugin) noticeWebNeeds(result, again);
+    else if (result.unbuilt) noticeBuildFailed(result);
+    else notify({ text: result.message, kind: 'error', actions: [{ label: t('showOutput'), run: () => showPanel('output') }] });
+  });
+};
+const exportDialog = setUpExport((target, icons) => { void exportProject(target, icons); });
+
+// Emscripten into Glist Studio's folder, its output in the Output panel; then what needed it.
+const installEmscripten = async (then: () => void): Promise<void> => {
   if (isBuildRunning || isStarting || !(await confirmDialog(t('installEmscriptenConfirm')))) return;
   showPanel('output');
   const run = outputHistory.begin('web');
   const result = await window.glistAPI.installEmscripten();
   appendOutput(result.message, result.success ? 'success' : 'error', run);
   outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
-  if (result.success) void runInBrowser();
+  if (result.success) then();
 };
 
 const debugProject = async (): Promise<void> => {
@@ -3832,6 +3861,9 @@ const configureMenus = (): void => {
           disabled: !activeProject || isRunRunning || isBuildRunning || isStarting || !targetPicker.runnable,
         }),
         item(t('runInBrowser'), () => { void runInBrowser(); }, {
+          disabled: !activeProject || isRunRunning || isBuildRunning || isStarting,
+        }),
+        item(t('exportMenu'), () => { void exportDialog.show(); }, {
           disabled: !activeProject || isRunRunning || isBuildRunning || isStarting,
         }),
         item(t('stop'), stopProject, { shortcut: 'Shift+F5', disabled: !isRunRunning && !isBuildRunning && !debug.active }),

@@ -7,7 +7,7 @@ import { isDatabaseSideFile } from './databases';
 // which the studio does not need, and clangd's .clangd with its settings.
 
 export const defaultHiddenFolders = [
-  '_build', 'cmake-build-*', 'build', 'out', '.git', '.idea', '.vscode', '.webpack', 'node_modules',
+  '_build', '_export', 'cmake-build-*', 'build', 'out', '.git', '.idea', '.vscode', '.webpack', 'node_modules',
   '.settings', '.project', '.cproject', '.clangd',
 ];
 
