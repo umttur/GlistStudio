@@ -1415,6 +1415,18 @@ html[data-kind="light"] .monaco-editor { --blame-bar: 0.62 0.13; --blame-lift: 0
 .plugin-action.added svg.icon { color: var(--ui-success); }
 .plugin-action.added:hover, .plugin-action.added:focus-visible { border-color: var(--ui-danger); color: var(--ui-danger); background: transparent; }
 .plugin-action.added:hover svg.icon, .plugin-action.added:focus-visible svg.icon { color: var(--ui-danger); }
+.plugin-sources-dialog { width: min(560px, calc((100vw - 32px) / var(--page-zoom, 1))); }
+.plugin-sources { max-height: calc(34vh / var(--page-zoom, 1)); margin: 0 0 8px; padding: 0; overflow: auto; list-style: none; }
+.plugin-sources li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--ui-border); }
+.plugin-sources li:first-child { border-top: 0; }
+.plugin-sources li > div { display: grid; min-width: 0; flex: 1; gap: 2px; overflow-wrap: anywhere; font-size: 11px; user-select: text; }
+.plugin-sources strong { color: var(--ui-fg-strong); font-size: 12px; font-weight: 600; }
+.plugin-sources span { color: var(--ui-fg-muted); line-height: 1.35; }
+.plugin-sources span.failed { color: var(--ui-warning); }
+.plugin-sources button, .plugins-message button { flex: none; height: 24px; padding: 0 9px; border: 1px solid var(--ui-border-strong); border-radius: 4px; color: var(--ui-fg); background: var(--ui-hover); font-size: 11px; cursor: pointer; }
+.plugin-sources button:hover:not(:disabled), .plugins-message button:hover { background: var(--ui-hover-strong); }
+.plugin-sources button:disabled { cursor: default; opacity: .5; }
+.plugins-message button { display: block; margin-top: 6px; }
 .plugin-working { color: var(--ui-fg-muted); font-size: 11px; }
 .activity-button.has-updates { position: relative; }
 .activity-button.has-updates::after { position: absolute; top: 8px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--ui-accent); content: ''; }

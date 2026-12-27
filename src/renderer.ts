@@ -48,6 +48,7 @@ import { SearchEverywhere, type SymbolHit } from './search-everywhere';
 import { declarationAt } from './symbol-signature';
 import { cloneDialog, formDialog, identityDialog, pushDialog, type PushEntry } from './git-dialogs';
 import { PluginsView, pluginTarget } from './plugins-view';
+import { setUpPluginSources } from './plugin-sources-dialog';
 import { EngineView, engineTarget } from './engine-view';
 import { updateCheckout, type CheckoutTarget, type CheckoutUpdateHooks } from './checkout-updates';
 import { GitEditor } from './git-editor';
@@ -1312,9 +1313,12 @@ const pluginsView = new PluginsView(
     hasProject: () => Boolean(activeProject),
     projectChanged: () => { void learnDependencies(); void loadProjectTree(); void git.refresh(); },
     showReadme: (plugin) => openReadme(plugin),
+    showSources: () => pluginSources.show(),
     updates: checkoutHooks,
   },
 );
+const pluginSources = setUpPluginSources(() => { void pluginsView.load(); });
+element<HTMLButtonElement>('#plugin-sources').addEventListener('click', () => pluginSources.show());
 
 // The Engine view: the engine the project uses, where it stands against GlistEngine, and Update.
 const engineView = new EngineView(

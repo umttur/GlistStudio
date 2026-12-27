@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { githubRepository } from './git-protection';
+import { remoteParts } from './plugin-sources';
 import { languages, type Language, type Words } from './languages';
 import { toolLanguage } from './tool-language';
 
@@ -67,8 +68,14 @@ export const gitMessage = (result: GitResult, fallback: string): string =>
   (result.stderr.trim() || result.stdout.trim()).split('\n').map((line) => line.trim()).filter(Boolean).slice(-12).join('\n') || fallback;
 const separator = '\x1f';
 
-// Whether a remote's address is the source's repository: owner/name on GitHub, or on the site.
+// Whether a remote's address is the source's repository: owner/name on GitHub,
+// or on the site; or, given as an address of its own, the same path on the same
+// server, whichever way the remote is written.
 export const isSourceAddress = (address: string, source: string, site = 'https://github.com'): boolean => {
+  if (source.includes('://')) {
+    const [one, other] = [remoteParts(address), remoteParts(source)];
+    return Boolean(one && other) && one?.host === other?.host && one?.path.toLowerCase() === other?.path.toLowerCase();
+  }
   if (githubRepository(address)?.toLowerCase() === source.toLowerCase()) return true;
   const plain = (text: string): string => text.trim().replace(/[\\/]+$/, '').replace(/\.git$/i, '').replace(/\\/g, '/').toLowerCase();
   return plain(address) === plain(`${site}/${source}`);
@@ -117,7 +124,7 @@ export const createCheckouts = (context: CheckoutContext) => {
     const found = remotes.filter((remote) => isSourceAddress(remote.address, source, context.site)).map((remote) => remote.name);
     if (found.length > 0) return found.includes('origin') ? 'origin' : found[0];
     const origin = remotes.find((remote) => remote.name === 'origin');
-    if (!origin || remotes.some((remote) => remote.name === 'upstream') || !(await context.isForkOf?.(origin.address, source))) return null;
+    if (!origin || source.includes('://') || remotes.some((remote) => remote.name === 'upstream') || !(await context.isForkOf?.(origin.address, source))) return null;
     const added = await git(['remote', 'add', 'upstream', `${context.site}/${source}.git`], folder, true);
     return added.code === 0 ? 'upstream' : null;
   };

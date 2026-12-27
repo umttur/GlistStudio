@@ -16,6 +16,8 @@ export interface PluginsHooks {
   projectChanged(): void;
   // Opens its README in a tab.
   showReadme(plugin: GlistPlugin): void;
+  // Opens the Plugin Sources dialog.
+  showSources(): void;
   updates: CheckoutUpdateHooks;
 }
 
@@ -145,6 +147,13 @@ export class PluginsView {
     const shown = list.plugins.filter((plugin) => !words || `${plugin.name} ${plugin.description}`.toLowerCase().includes(words));
     if (!list.gitFound) nodes.push(this.message(t('pluginsNeedGit')));
     if (list.error) nodes.push(this.message(`${t('pluginsListFailed')}: ${list.error}`));
+    list.problems?.forEach((text) => {
+      const problem = this.message(text);
+      const open = Object.assign(document.createElement('button'), { type: 'button', textContent: t('pluginSources') });
+      open.addEventListener('click', () => this.hooks.showSources());
+      problem.append(open);
+      nodes.push(problem);
+    });
     const section = (title: string, plugins: GlistPlugin[]): void => {
       if (plugins.length === 0) return;
       const heading = document.createElement('div');

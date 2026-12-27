@@ -46,8 +46,9 @@ export const cleanMetric = (event: unknown, properties: unknown): { event: strin
 };
 
 // The plugins that may be named: those published by GlistPlugins, or listed
-// with them (plugins.ts), recognised by a remote of their checkout. Any other
-// is only counted, as its name could be someone's own.
+// with them for everyone (plugins.ts), recognised by a remote of their
+// checkout. Any other, from a source someone added too, is only counted, as
+// its name could be someone's own.
 const publishedElsewhere = ['aitial/openwhiz'];
 export const isPublishedPlugin = (name: string, repositories: string[]): boolean => {
   const own = name.toLowerCase();

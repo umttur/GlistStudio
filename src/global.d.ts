@@ -151,8 +151,11 @@ interface GlistPlugin extends Omit<GlistCheckout, 'repository'> {
   description: string;
   // Its page on GitHub; empty for one the list does not have.
   url: string;
-  // Where it is installed and updated from: GlistPlugins, or owner/name for one listed from elsewhere.
+  // Where it is installed and updated from: GlistPlugins, owner/name for one listed from elsewhere,
+  // or for one from an added source on another server, that server and its path there.
   source?: string;
+  // Its repository's address, for one on a server of its own.
+  address?: string;
   installed: boolean;
   folder?: string;
   // Named in the open project's PLUGINS.
@@ -168,6 +171,23 @@ interface GlistPluginList {
   gitFound: boolean;
   // Why GlistPlugins' list could not be read.
   error?: string;
+  // Why added sources' could not.
+  problems?: string[];
+}
+
+// A plugin source added beside GlistPlugins (plugin-sources.ts).
+interface GlistPluginSource {
+  address: string;
+  // How many plugins it lists.
+  plugins: number;
+  // Its server is read with an access token.
+  token: boolean;
+  error?: string;
+}
+interface GlistPluginSourceResult extends GlistProcessResult {
+  // The server wants an access token, or another one: the page to make it on.
+  tokenPage?: string;
+  count?: number;
 }
 
 // A plugin's README, as Markdown, empty when it has none; page is its folder on
@@ -1034,6 +1054,11 @@ interface Window {
     updateEngine(choice?: GlistUpdateChoice, resolve?: boolean): Promise<GlistCheckoutResult>;
     usePlugin(name: string, use: boolean): Promise<GlistPluginResult>;
     pluginReadme(name: string): Promise<GlistPluginReadme>;
+    // The sources added to the Plugins view. Adding one reads it first, with
+    // the access token when its server wants one; Git's credential store keeps that.
+    pluginSources(): Promise<GlistPluginSource[]>;
+    addPluginSource(address: string, token?: string): Promise<GlistPluginSourceResult>;
+    removePluginSource(address: string): Promise<void>;
     // Hardware acceleration and the like, saved and as this run started; null in the browser build.
     startupSettings(): Promise<{ saved: GlistStartupSettings; running: GlistStartupSettings } | null>;
     setStartupSettings(settings: GlistStartupSettings): Promise<GlistStartupSettings>;
