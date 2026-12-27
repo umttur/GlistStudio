@@ -288,6 +288,8 @@ int main() {
     };
     const named = { ...settings, name: 'Şarkı & "Oyun"' };
     const plain = await exportApp({ ...named, console: true });
+    // MinGW's make compares times in whole seconds: it would not link again in the same one.
+    if (windows) await new Promise((done) => { setTimeout(done, 1000); });
     const windowed = process.platform === 'linux' ? null : await exportApp(named);
     assert.ok(existsSync(plain.archive));
     assert.ok(plain.libraries.some((name) => /Deep/.test(name)) && plain.libraries.some((name) => /Engine/.test(name)), plain.libraries.join());
