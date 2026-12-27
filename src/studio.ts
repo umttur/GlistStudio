@@ -40,6 +40,9 @@ import { isGlistEngine, isPublishedPlugin, track } from './metrics';
 import { cacheArguments, cacheFolder, cacheIncludeFile, cacheStats, cacheTakes, ccacheBuild, ccacheRuns, ccacheVersion, clearCache, configuredInclude, installCcache, installedCcache, removeCcache } from './build-cache';
 import { desktopSystem, exportConfigureArgs, exportDesktop, exportFolderName, exportWeb, MissingLibraries, type ExportedApp } from './app-export';
 import { readIconSizes, type IconSizes } from './app-icon';
+import {
+  androidBuildsHere, androidPlugin, createKey, findAndroidSdk, findJdk, gradleCommand, gradleOutput, gradleProblem, keyProblem, packAndroid, writeAndroidProject, type Computer,
+} from './android-export';
 import { appIconPath, exportSettings, readExportSettings, saveExportSettings, settingsProblem } from './export-settings';
 import { createRepairChecks } from './repair-checks';
 import { queryPattern } from './text-search';
@@ -639,6 +642,8 @@ const runBuildCommand = (
   args: string[],
   workingDirectory: string,
   toolchain: Toolchain,
+  // What is shown of the output.
+  shows: (output: string) => string = (output) => output,
 ): Promise<number> => new Promise((resolve, reject) => {
   sendToRenderer('build:output', `\n> ${path.basename(executable)} ${args.join(' ')}\n`);
   const child = spawn(executable, args, {
@@ -659,7 +664,7 @@ const runBuildCommand = (
     detached: ownProcessGroup,
   });
   buildProcess = child;
-  const shown = outputStream((text) => sendToRenderer('build:output', text));
+  const shown = outputStream((text) => sendToRenderer('build:output', shows(text)));
   child.stdout.on('data', shown.reader());
   child.stderr.on('data', shown.reader());
   // A stopped build may end after the next one started; leave that one alone.
@@ -1234,7 +1239,7 @@ const buildWebPage = async (projectRoot: string, purpose: BuildPurpose): Promise
   if (!emsdkFor()) return { success: false, message: msg('webNoEmscripten'), missingEmscripten: true };
   const workspace = findAncestorWith(projectRoot, path.join('GlistEngine', 'engine')) ?? path.resolve(projectRoot, '..', '..');
   if (!existsSync(path.join(workspace, 'glistplugins', 'gipWebGL', 'CMakeLists.txt'))) {
-    return { success: false, message: msg('webNoPlugin'), missingPlugin: true };
+    return { success: false, message: msg('webNoPlugin'), missingPlugin: 'gipWebGL' };
   }
   const build = await configureAndBuild('Web', purpose);
   if (!build.success) return { success: false, message: `${msg(purpose === 'export' ? 'exportCancelled' : 'runCancelled')}: ${build.message}` };
@@ -1253,11 +1258,12 @@ const runInBrowser = async (): Promise<GlistWebRun> => {
   sendToRenderer('run:output', `\n> ${url}\n`);
   return { success: true, message: msg('webServed').replace('{url}', url), url };
 };
-// Run > Export: the app built for this computer or for the web, with all it
-// needs, into the project's _export folder (app-export.ts).
+// Run > Export: the app built for this computer, for the web or for Android,
+// with all it needs, into the project's _export folder (app-export.ts,
+// android-export.ts).
 let exportIcons: IconSizes = new Map();
 
-const exportProblems = { name: 'exportBadName', id: 'exportBadId', version: 'exportBadVersion', build: 'exportBadBuild' } as const;
+const exportProblems = { name: 'exportBadName', id: 'exportBadId', version: 'exportBadVersion', build: 'exportBadBuild', permissions: 'exportBadPermission' } as const;
 const exportFacts = { Windows: 'exportedWindows', macOS: 'exportedMac', Linux: 'exportedLinux' } as const;
 
 const exportState = async (): Promise<GlistExportState> => {
@@ -1282,14 +1288,40 @@ const setExportSettings = async (given: unknown, icon: unknown): Promise<GlistEx
   return settings;
 };
 
-const exportProject = async (target: unknown, icons: unknown): Promise<GlistExportResult> => {
-  const projectRoot = requireProjectRoot();
-  const web = target === 'web';
-  sendToRenderer('build:output', outputBanner(msg('outputExport')));
-  const settings = await readExportSettings(projectRoot);
-  const problem = settingsProblem(settings);
-  if (problem) return { success: false, message: msg(exportProblems[problem]) };
-  exportIcons = readIconSizes(icons);
+// Work on what a build made, or that builds with other tools than CMake: a
+// build as far as the window and Stop are concerned.
+const asBuild = async (label: string, work: (stopped: () => boolean) => Promise<GlistExportResult>): Promise<GlistExportResult> => {
+  if (building) return { success: false, message: msg('buildRunning') };
+  building = true;
+  buildGeneration += 1;
+  const generation = buildGeneration;
+  const stopped = (): boolean => generation !== buildGeneration;
+  sendToRenderer('build:status', { running: true, label });
+  try {
+    return await work(stopped);
+  } catch (error) {
+    if (error instanceof MissingLibraries) return { success: false, message: msg('exportMissing').replace('{names}', () => error.names.join(', ')) };
+    return { success: false, message: `${msg('exportFailed')}: ${error instanceof Error ? error.message : String(error)}` };
+  } finally {
+    if (!stopped()) {
+      building = false;
+      sendToRenderer('build:status', { running: false, label: msg('ready') });
+    }
+  }
+};
+
+const exportedAs = (projectRoot: string, exported: ExportedApp, words: Array<keyof Words['studio']>): GlistExportResult => {
+  const values: Record<string, string> = {
+    app: path.relative(projectRoot, exported.app), archive: exported.archive ? path.basename(exported.archive) : '', minimum: exported.minimum,
+    processor: process.arch === 'arm64' ? (process.platform === 'darwin' ? 'Apple silicon' : 'ARM64') : process.platform === 'darwin' ? 'Intel' : 'x86-64',
+  };
+  return {
+    success: true, folder: exported.archive ?? exported.app,
+    message: words.map((word) => msg(word)).join(' ').replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole),
+  };
+};
+
+const exportDesktopOrWeb = async (projectRoot: string, web: boolean, settings: GlistExportSettings): Promise<GlistExportResult> => {
   const built: GlistWebRun = web ? await buildWebPage(projectRoot, 'export') : await configureAndBuild('Export', 'export');
   if (!built.success) {
     if (built.missingEmscripten || built.missingPlugin) return built;
@@ -1297,11 +1329,7 @@ const exportProject = async (target: unknown, icons: unknown): Promise<GlistExpo
   }
   const buildDirectory = buildDirectoryFor(projectRoot, web ? 'Web' : 'Export');
   const output = path.join(projectRoot, exportFolderName);
-  building = true;
-  buildGeneration += 1;
-  const generation = buildGeneration;
-  sendToRenderer('build:status', { running: true, label: msg('exporting') });
-  try {
+  return asBuild(msg('exporting'), async () => {
     let exported: ExportedApp;
     if (web) exported = await exportWeb(settings, exportIcons, buildDirectory, await webAppName(projectRoot), output);
     else {
@@ -1316,25 +1344,91 @@ const exportProject = async (target: unknown, icons: unknown): Promise<GlistExpo
     if (exported.libraries.length > 0) {
       sendToRenderer('build:output', `\n${msg('exportLibraries').replace('{names}', () => exported.libraries.sort((a, b) => a.localeCompare(b)).join(', '))}\n`);
     }
-    const shown = (file: string): string => path.relative(projectRoot, file);
-    const words = [msg(exported.archive ? 'exported' : 'exportedNoArchive'), msg(web ? 'exportedWeb' : exportFacts[desktopSystem()])];
-    const values: Record<string, string> = {
-      app: shown(exported.app), archive: exported.archive ? path.basename(exported.archive) : '', minimum: exported.minimum,
-      processor: process.arch === 'arm64' ? (process.platform === 'darwin' ? 'Apple silicon' : 'ARM64') : process.platform === 'darwin' ? 'Intel' : 'x86-64',
-    };
-    return {
-      success: true, folder: exported.archive ?? exported.app,
-      message: words.join(' ').replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole),
-    };
-  } catch (error) {
-    if (error instanceof MissingLibraries) return { success: false, message: msg('exportMissing').replace('{names}', () => error.names.join(', ')) };
-    return { success: false, message: `${msg('exportFailed')}: ${error instanceof Error ? error.message : String(error)}` };
-  } finally {
-    if (generation === buildGeneration) {
-      building = false;
-      sendToRenderer('build:status', { running: false, label: msg('ready') });
+    return exportedAs(projectRoot, exported, [exported.archive ? 'exported' : 'exportedNoArchive', web ? 'exportedWeb' : exportFacts[desktopSystem()]]);
+  });
+};
+
+// Google's tools as builds would find them, with the variables set in Settings.
+const androidComputer = (projectRoot: string): Computer => ({
+  platform: process.platform, arch: process.arch, env: processEnvironment(resolveToolchain(projectRoot)), home: homedir(),
+});
+
+const signingKey = (given: unknown): GlistSigningKey | null => {
+  const { file, alias, password, keyPassword } = (given ?? {}) as Partial<Record<keyof GlistSigningKey, unknown>>;
+  if (typeof file !== 'string' || typeof alias !== 'string' || typeof password !== 'string') return null;
+  return { file, alias, password, ...(typeof keyPassword === 'string' && keyPassword ? { keyPassword } : {}) };
+};
+const keyProblems = { file: 'keyNoFile', password: 'keyBadPassword', alias: 'keyNoAlias', other: 'keyBad' } as const;
+
+const exportAndroid = async (projectRoot: string, settings: GlistExportSettings, iconColor: string, key: GlistSigningKey | null): Promise<GlistExportResult> => {
+  const location = await projectLocation();
+  if (location?.blocks) return { success: false, message: location.message, location };
+  const computer = androidComputer(projectRoot);
+  if (!androidBuildsHere(computer)) return { success: false, message: msg('androidNotHere') };
+  if (settings.console) return { success: false, message: msg('androidConsole') };
+  const sdk = findAndroidSdk(computer);
+  const jdk = findJdk(computer);
+  if (!sdk || !jdk) return { success: false, message: msg(sdk ? 'androidNoJdk' : 'androidNoSdk'), missingAndroid: true };
+  const plugins = path.join(findAncestorWith(projectRoot, path.join('GlistEngine', 'engine')) ?? path.resolve(projectRoot, '..', '..'), 'glistplugins');
+  if (!existsSync(path.join(plugins, androidPlugin, 'CMakeLists.txt'))) return { success: false, message: msg('androidNoPlugin'), missingPlugin: androidPlugin };
+  const problem = key ? await keyProblem(jdk, key) : null;
+  if (problem) return { success: false, message: msg(keyProblems[problem.kind]).replace('{file}', () => key?.file ?? '').replace('{alias}', () => key?.alias ?? '').replace('{error}', () => problem.text) };
+
+  const folder = path.join(projectRoot, '_build', 'Android');
+  return asBuild(msg('building'), async (stopped) => {
+    const fresh = !existsSync(path.join(folder, 'app', 'build'));
+    await readyBuildCache(projectRoot, folder);
+    if (stopped()) return { success: false, message: msg('stopped') };
+    const ccache = await ccacheInUse();
+    const cache = await cacheIncludeFile(studioHome(), folder, ccache);
+    await writeAndroidProject(
+      { settings, icons: exportIcons, iconColor, projectRoot, plugins, sdk, cache }, folder, path.join(path.dirname(host.templateRoot), 'android', 'gradle-wrapper.jar'),
+    );
+    if (fresh) sendToRenderer('build:output', `\n${msg('androidFirst')}\n`);
+    const { program, args, environment } = gradleCommand(jdk, sdk, key);
+    const readable = gradleOutput();
+    let output = '';
+    const since = Date.now();
+    const code = await runBuildCommand(program, args, folder, { ...resolveToolchain(projectRoot), environment }, (text) => {
+      output = (output + text).slice(-100_000);
+      return readable(text);
+    });
+    track('build', {
+      purpose: 'export', build_type: 'Android', outcome: stopped() ? 'stopped' : code === 0 ? 'succeeded' : 'build_failed', fresh,
+      configure_ms: 0, build_ms: Date.now() - since, jobs: availableParallelism(), target: 'default', cache: !buildCacheOn ? 'off' : ccache ? 'on' : 'failed',
+    });
+    if (stopped()) return { success: false, message: msg('stopped') };
+    if (code !== 0) {
+      const reason = gradleProblem(output);
+      return reason ? { success: false, message: msg(reason === 'licenses' ? 'androidLicenses' : 'androidOffline') }
+        : { success: false, unbuilt: true, message: `${msg('exportCancelled')}: ${msg('buildFailed')}: ${code}.` };
     }
-  }
+    const exported = await packAndroid(settings, folder, path.join(projectRoot, exportFolderName), Boolean(key));
+    return exportedAs(projectRoot, exported, [
+      key ? 'exportedAndroid' : 'exportedAndroidTest', ...(key && /^com\.example\./i.test(settings.id) ? ['exportedExampleId' as const] : []),
+    ]);
+  });
+};
+
+const exportProject = async (target: unknown, icons: unknown, iconColor?: unknown, key?: unknown): Promise<GlistExportResult> => {
+  const projectRoot = requireProjectRoot();
+  sendToRenderer('build:output', outputBanner(msg('outputExport')));
+  const settings = await readExportSettings(projectRoot);
+  const problem = settingsProblem(settings);
+  if (problem) return { success: false, message: msg(exportProblems[problem]) };
+  exportIcons = readIconSizes(icons);
+  return target === 'android' ? exportAndroid(projectRoot, settings, typeof iconColor === 'string' ? iconColor : '', signingKey(key))
+    : exportDesktopOrWeb(projectRoot, target === 'web', settings);
+};
+
+// Beside the engine, where it is not lost with the project nor sent with it.
+const createSigningKey = async (alias: unknown, password: unknown): Promise<string> => {
+  const projectRoot = requireProjectRoot();
+  if (typeof alias !== 'string' || !/^[A-Za-z0-9][\w.-]*$/.test(alias)) throw new Error(msg('keyBadAlias'));
+  if (typeof password !== 'string' || password.length < 6) throw new Error(msg('keyShortPassword'));
+  const jdk = findJdk(androidComputer(projectRoot));
+  if (!jdk) throw new Error(msg('androidNoJdk'));
+  return createKey(jdk, path.join(glistRoot(), 'keys'), await readExportSettings(projectRoot), alias, password);
 };
 
 // Emscripten into the studio's folder, as its agents are: the SDK cloned at the
@@ -2300,6 +2394,7 @@ export const studio: Handlers = {
   exportState,
   setExportSettings,
   exportProject,
+  createSigningKey,
   setAgentTools,
   setEditorContext,
   listTargets,

@@ -19,6 +19,7 @@ Glist Studio is a lightweight desktop IDE for Glist Engine projects, built with 
 - Run > Profile with Tracy builds the project with Glist Engine's Tracy profiling in (`ENABLE_TRACY`, in `_build/Profile`, apart from the Release build) and runs it with Tracy's viewer connected. The viewer is the version the engine builds in, read from its `engine/CMakeLists.txt`, downloaded from Tracy's release on GitHub and checked against a pinned SHA-256 (`src/tracy-viewers.json`), from Settings, under Run and Debug, or when asked
 - Run > Run in Browser builds the project for the web with Emscripten, as Glist Engine's web builds are made, through the gipWebGL plugin (added to the plugins for this build only, in `_build/Web`), packs its assets into the page, and opens it in the browser, served from this computer. Emscripten installs into Glist Studio's folder when asked, about 1 GB; one that `EMSDK` names, or one in Glist's folder, is used too. gipWebGL installs from the Plugins view, or when asked
 - Run > Export makes the project into something to give to others, in its `_export` folder. For this computer's system: an `.app` on macOS, or a folder with the program on Windows and Linux, with the assets and every library the app and its plugins load that is not part of the system, and a `.zip` (`.tar.gz` on Linux) of it. For the web: the page Run in Browser makes, ready to upload to a site such as itch.io. A form sets the app's name, ID, version, build number and icon, saved with the project in `export.json`. The program is built apart, in `_build/Export`, and starts in its own folder, so it finds its assets however it is opened; the project's files stay as they are
+- For Android, Run > Export makes an `.apk` to put on phones and, signed with a key of your own, an `.aab` for Google Play. The form adds how the phone is held, the status bar, the permissions the app may ask for and the key, which it can make; the key's file and alias are remembered on this computer, its password is not. The app is built through the gipAndroid plugin with Google's own tools, the ones Android Studio installs, in a Gradle project in `_build/Android` that Android Studio opens too; what is missing of them, such as the NDK, Gradle downloads the first time
 - A debugger with breakpoints, stepping, variables and the call stack. While paused, pointing at a variable shows its value, with structs and pointers to open as a tree, and a crash stops on the line where it happened, naming the signal or exception
 - A terminal in the project folder, or in any folder from the explorer's Show in menu, with the same tools on `PATH` as builds
 - Git, off until turned on, laid out as in JetBrains IDEs: a Commit view, diffs in the editor, the log and its graph, branches, remotes, stashes, blame and conflict resolution, also for the engine's and plugins' own repositories, with pushed commits and protected branches kept from being rewritten
@@ -131,10 +132,11 @@ npx tsc --noEmit
 - `src/renderer.ts`, `src/index.html` and `src/index.css`: the interface; the other files in `src/` are its parts, named after what they do
 - `src/locales/`: every word the studio shows, one JSON file per language (`en.json`, `tr.json`, `fr.json`); a language is added by translating `en.json` and naming it in `src/languages.ts`, and `tests/locales.test.mjs` checks it has every word with the same placeholders
 - `glistapp-template/`: the new-project templates
+- `android/`: the Gradle wrapper exports for Android start Gradle with
 - `tests/`: the unit tests `npm test` runs, most with jiti, since they import the TypeScript sources
 
 Node.js access is disabled in the interface; files and processes are reached only through the API.
 
 ## License
 
-Apache License 2.0, see `LICENSE`. The icons are from Codicons and Seti, and the fonts on Windows and Linux are Inter and JetBrains Mono, see `THIRD_PARTY_NOTICES.md`.
+Apache License 2.0, see `LICENSE`. The icons are from Codicons and Seti, the fonts on Windows and Linux are Inter and JetBrains Mono, and exports for Android start with the Gradle Wrapper, see `THIRD_PARTY_NOTICES.md`.

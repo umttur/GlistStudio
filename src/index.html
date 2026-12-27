@@ -308,29 +308,77 @@
             <span id="export-target-label" class="export-label" data-i18n="exportTarget">Export for</span>
             <label class="export-target"><input type="radio" name="export-target" value="desktop" checked /><strong data-i18n="exportHere">This computer</strong><span id="export-system"></span></label>
             <label class="export-target"><input type="radio" name="export-target" value="web" /><strong data-i18n="exportWeb">Web</strong><span>WebAssembly</span></label>
+            <label class="export-target"><input type="radio" name="export-target" value="android" /><strong>Android</strong><span>APK, AAB</span></label>
           </div>
           <p id="export-hint" class="dialog-hint"></p>
-          <div class="export-app">
-            <div class="export-icon">
-              <span class="export-label" data-i18n="exportIcon">Icon</span>
-              <img id="export-icon" alt="" />
-              <button type="button" id="export-change-icon" data-i18n="exportChangeIcon" title="Square, 1024 pixels wide at best. The app's window has it too." data-i18n-title="exportIconHint">Change...</button>
-              <input id="export-icon-file" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+          <div class="export-fields">
+            <div class="export-app">
+              <div class="export-icon">
+                <span class="export-label" data-i18n="exportIcon">Icon</span>
+                <img id="export-icon" alt="" />
+                <button type="button" id="export-change-icon" data-i18n="exportChangeIcon" title="Square, 1024 pixels wide at best. The app's window has it too." data-i18n-title="exportIconHint">Change...</button>
+                <input id="export-icon-file" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+              </div>
+              <div class="export-names">
+                <label for="export-name" data-i18n="exportName">Name</label>
+                <input id="export-name" type="text" maxlength="60" autocomplete="off" required />
+                <label for="export-id" data-i18n="exportId">App ID</label>
+                <input id="export-id" type="text" maxlength="150" autocomplete="off" spellcheck="false" required />
+              </div>
             </div>
-            <div class="export-names">
-              <label for="export-name" data-i18n="exportName">Name</label>
-              <input id="export-name" type="text" maxlength="60" autocomplete="off" required />
-              <label for="export-id" data-i18n="exportId">App ID</label>
-              <input id="export-id" type="text" maxlength="150" autocomplete="off" spellcheck="false" required />
+            <p class="dialog-hint" data-i18n="exportIdHint">What systems and stores know the app by, such as com.company.game. Keep it the same once the app is out.</p>
+            <div class="export-versions">
+              <div><label for="export-version" data-i18n="exportVersion">Version</label><input id="export-version" type="text" autocomplete="off" spellcheck="false" required /></div>
+              <div><label for="export-build" data-i18n="exportBuild">Build number</label><input id="export-build" type="number" min="1" max="2100000000" step="1" required /></div>
+            </div>
+            <label class="checkbox-row" id="export-console-row"><input id="export-console" type="checkbox" /><span data-i18n="exportConsole">A console app, without a window</span></label>
+            <div id="export-phone" hidden>
+              <div class="export-versions">
+                <div>
+                  <label for="export-orientation" data-i18n="exportOrientation">Orientation</label>
+                  <select id="export-orientation">
+                    <option value="landscape" data-i18n="exportLandscape">Landscape</option>
+                    <option value="portrait" data-i18n="exportPortrait">Portrait</option>
+                    <option value="any" data-i18n="exportAnyOrientation">As the phone is held</option>
+                  </select>
+                </div>
+                <label class="checkbox-row"><input id="export-fullscreen" type="checkbox" /><span data-i18n="exportFullscreen">Hide the status bar</span></label>
+              </div>
+              <div class="export-permissions" role="group" aria-labelledby="export-permissions-label">
+                <span id="export-permissions-label" class="export-label" data-i18n="exportPermissions">The app may use</span>
+                <label class="checkbox-row"><input type="checkbox" value="internet" /><span data-i18n="exportInternet">Internet</span></label>
+                <label class="checkbox-row"><input type="checkbox" value="vibration" /><span data-i18n="exportVibration">Vibration</span></label>
+                <label class="checkbox-row"><input type="checkbox" value="camera" /><span data-i18n="exportCamera">Camera</span></label>
+                <label class="checkbox-row"><input type="checkbox" value="microphone" /><span data-i18n="exportMicrophone">Microphone</span></label>
+                <label class="checkbox-row"><input type="checkbox" value="location" /><span data-i18n="exportLocation">Location</span></label>
+              </div>
+              <label for="export-other-permissions" data-i18n="exportOtherPermissions">Other Android permissions</label>
+              <input id="export-other-permissions" type="text" autocomplete="off" spellcheck="false" placeholder="android.permission.BLUETOOTH_CONNECT" />
+            </div>
+            <p class="dialog-hint" data-i18n="exportSettingsHint">Saved with the project, in export.json.</p>
+            <div id="export-key" hidden>
+              <label for="export-signing" data-i18n="exportSigning">Sign with</label>
+              <select id="export-signing">
+                <option value="test" data-i18n="exportTestKey">A test key, to try it on phones</option>
+                <option value="own" data-i18n="exportOwnKey">My own key, to publish it</option>
+              </select>
+              <fieldset id="export-own-key" class="export-key" hidden disabled>
+                <label for="export-key-file" data-i18n="exportKeyFile">Key file</label>
+                <div class="export-key-file">
+                  <input id="export-key-file" type="text" autocomplete="off" spellcheck="false" required />
+                  <button type="button" id="export-choose-key" data-i18n="exportKeyChoose">Choose...</button>
+                  <button type="button" id="export-new-key" data-i18n="exportKeyNew" title="Makes a key with this alias and password" data-i18n-title="exportKeyNewHint">New Key</button>
+                  <input id="export-key-picker" type="file" accept=".keystore,.jks,.p12,.pfx" hidden />
+                </div>
+                <div class="export-versions export-key-words">
+                  <div><label for="export-key-alias" data-i18n="exportKeyAlias">Alias</label><input id="export-key-alias" type="text" autocomplete="off" spellcheck="false" required /></div>
+                  <div><label for="export-key-password" data-i18n="exportKeyPassword">Password</label><input id="export-key-password" type="password" autocomplete="off" required /></div>
+                  <div><label for="export-key-own-password" data-i18n="exportKeyOwnPassword">Key's password, if another</label><input id="export-key-own-password" type="password" autocomplete="off" /></div>
+                </div>
+                <p class="dialog-hint" data-i18n="exportKeyHint">Updates of the app need the same key, so keep a copy of it and of its password. The password is asked for each time and not saved.</p>
+              </fieldset>
             </div>
           </div>
-          <p class="dialog-hint" data-i18n="exportIdHint">What systems and stores know the app by, such as com.company.game. Keep it the same once the app is out.</p>
-          <div class="export-versions">
-            <div><label for="export-version" data-i18n="exportVersion">Version</label><input id="export-version" type="text" autocomplete="off" spellcheck="false" required /></div>
-            <div><label for="export-build" data-i18n="exportBuild">Build number</label><input id="export-build" type="number" min="1" max="2100000000" step="1" required /></div>
-          </div>
-          <label class="checkbox-row" id="export-console-row"><input id="export-console" type="checkbox" /><span data-i18n="exportConsole">A console app, without a window</span></label>
-          <p class="dialog-hint" data-i18n="exportSettingsHint">Saved with the project, in export.json.</p>
           <p id="export-message" class="dialog-error" role="alert"></p>
           <div class="dialog-actions">
             <button type="button" id="export-cancel" data-i18n="cancel">Cancel</button>

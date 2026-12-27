@@ -39,6 +39,13 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+## Gradle Wrapper
+
+`android/gradle-wrapper.jar`, which exports for Android start Gradle with, is the
+wrapper of Gradle 9.5.0, by the Gradle authors: https://github.com/gradle/gradle.
+It is unchanged and licensed under the Apache License 2.0, a copy of which is in
+the file itself (`META-INF/LICENSE`).
+
 ## Inter
 
 The interface font on Windows and Linux is Inter, by Rasmus Andersson and the

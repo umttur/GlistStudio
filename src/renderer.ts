@@ -49,7 +49,7 @@ import { declarationAt } from './symbol-signature';
 import { cloneDialog, formDialog, identityDialog, pushDialog, type PushEntry } from './git-dialogs';
 import { PluginsView, pluginTarget } from './plugins-view';
 import { setUpPluginSources } from './plugin-sources-dialog';
-import { setUpExport } from './export-dialog';
+import { setUpExport, type ExportRequest } from './export-dialog';
 import { EngineView, engineTarget } from './engine-view';
 import { updateCheckout, type CheckoutTarget, type CheckoutUpdateHooks } from './checkout-updates';
 import { GitEditor } from './git-editor';
@@ -3659,12 +3659,13 @@ const runInBrowser = async (): Promise<void> => {
   });
 };
 
-// What a web build lacks, with a button that installs it and goes on.
+// What a build for the web or for Android lacks, with a button that installs it and goes on.
 const noticeWebNeeds = (result: GlistWebRun, again: () => void): void => {
+  const plugin = result.missingPlugin ?? '';
   const action = result.missingEmscripten ? { label: t('installEmscripten'), run: () => { void installEmscripten(again); } } : {
-    label: t('installGipWebGL'),
+    label: t('installMissingPlugin').replace('{name}', plugin),
     run: () => {
-      void window.glistAPI.installPlugin('gipWebGL').then((installed) => {
+      void window.glistAPI.installPlugin(plugin).then((installed) => {
         notify({ text: installed.message, kind: installed.success ? 'success' : 'error' });
         if (installed.success) again();
       });
@@ -3675,18 +3676,18 @@ const noticeWebNeeds = (result: GlistWebRun, again: () => void): void => {
 
 // Run > Export: the dialog (export-dialog.ts), then the app built and packed
 // into the project's _export folder (app-export.ts).
-const exportProject = async (target: 'desktop' | 'web', icons: Record<number, string>): Promise<void> => {
+const exportProject = async (...request: ExportRequest): Promise<void> => {
   if (!activeProject || isRunRunning || isBuildRunning || isStarting) return;
   await whileStarting(async () => {
     if (!(await saveProjectFiles())) return;
     showPanel('output');
     const run = outputHistory.begin('export');
     buildLog = '';
-    const result = await window.glistAPI.exportProject(target, icons);
+    const result = await window.glistAPI.exportProject(...request);
     void reloadOpenFiles();
     appendOutput(result.message, result.success ? 'success' : 'error', run);
     outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
-    const again = (): void => { void exportProject(target, icons); };
+    const again = (): void => { void exportProject(...request); };
     if (result.success && result.folder) {
       const { folder } = result;
       notify({
@@ -3694,11 +3695,13 @@ const exportProject = async (target: 'desktop' | 'web', icons: Record<number, st
         actions: [{ label: t('showInFolder'), run: () => { window.glistAPI.showInExplorer(folder).catch((error) => noticeFailed('showFailed', error)); } }],
       });
     } else if (result.missingEmscripten || result.missingPlugin) noticeWebNeeds(result, again);
-    else if (result.unbuilt) noticeBuildFailed(result);
+    else if (result.missingAndroid) {
+      notify({ text: result.message, kind: 'error', actions: [{ label: t('getAndroidStudio'), run: () => { window.open('https://developer.android.com/studio', '_blank'); } }] });
+    } else if (result.unbuilt) noticeBuildFailed(result);
     else notify({ text: result.message, kind: 'error', actions: [{ label: t('showOutput'), run: () => showPanel('output') }] });
   });
 };
-const exportDialog = setUpExport((target, icons) => { void exportProject(target, icons); });
+const exportDialog = setUpExport(() => activeProject?.root ?? '', (...request) => { void exportProject(...request); });
 
 // Emscripten into Glist Studio's folder, its output in the Output panel; then what needed it.
 const installEmscripten = async (then: () => void): Promise<void> => {

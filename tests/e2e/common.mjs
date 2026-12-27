@@ -137,7 +137,7 @@ export const startServer = async (w) => {
   const token = randomBytes(18).toString('base64url');
   const logFile = path.join(w.root, 'server.log');
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(GLIST_STUDIO_|GIT_)/.test(key)) delete env[key];
+  for (const key of Object.keys(env)) if (/^(GLIST_STUDIO_|GIT_|ANDROID_|JAVA_HOME$)/.test(key)) delete env[key];
   Object.assign(env, {
     HOME: w.home,
     GLIST_STUDIO_HOME: w.studio,
