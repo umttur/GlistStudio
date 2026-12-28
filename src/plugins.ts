@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { createCheckouts, githubForks, gitMessage, gitRunner } from './checkout-update';
 import { pluginsInCmake, setPluginUsed } from './cmake';
+import type { TellProgress } from './download-progress';
 import { defaultProtection, matchesBranch } from './git-protection';
 import { languages, type Language, type Words } from './languages';
 import { createPluginSources, remoteParts, type SourcePlugin } from './plugin-sources';
@@ -34,6 +35,8 @@ export interface PluginContext {
   isProtected?(folder: string, remote: string, branch: string): Promise<boolean>;
   // The Git console, for the commands that change a plugin's copy.
   report?(entry: GlistGitConsoleEntry): void;
+  // How far the download of a plugin is.
+  download?(name: string): TellProgress;
 }
 
 const organization = 'GlistPlugins';
@@ -73,6 +76,7 @@ export const createPluginService = (context: PluginContext) => {
     isProtected: context.isProtected ?? (async (_folder, _remote, branch) => matchesBranch(branch, defaultProtection.branches)),
     isForkOf: githubForks(api),
     language: context.language,
+    download: context.download,
   });
 
   const pluginsFolder = (): string => path.join(context.workspace(), 'glistplugins');
@@ -216,7 +220,7 @@ export const createPluginService = (context: PluginContext) => {
     const target = path.join(pluginsFolder(), repository.name);
     if (existsSync(target)) return failed(say('installedAlready', { name: repository.name }));
     await fs.mkdir(pluginsFolder(), { recursive: true });
-    const result = await git(['clone', '--quiet', `${repository.added ? addressOf(repository.added) : `${site}/${repository.owner}/${repository.name}`}.git`, target], pluginsFolder(), true);
+    const result = await git(['clone', '--progress', `${repository.added ? addressOf(repository.added) : `${site}/${repository.owner}/${repository.name}`}.git`, target], pluginsFolder(), true, context.download?.(repository.name) ?? (() => undefined));
     if (result.code !== 0) {
       await fs.rm(target, { recursive: true, force: true });
       return failed(gitMessage(result, say('cloneStopped', { code: String(result.code) })));

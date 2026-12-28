@@ -1,3 +1,4 @@
+import { withDownload } from './download-notice';
 import { formDialog } from './git-dialogs';
 import { t, type TranslationKey } from './localization';
 import { notify } from './notifications';
@@ -31,7 +32,7 @@ const fill = (key: TranslationKey, values: Record<string, string>): string =>
   Object.entries(values).reduce((text, [name, value]) => text.split(`{${name}}`).join(value), t(key));
 
 const attempt = (target: CheckoutTarget, choice?: GlistUpdateChoice, resolve?: boolean): Promise<GlistCheckoutResult> =>
-  target.run(choice, resolve).catch((error: Error): GlistCheckoutResult => ({ success: false, message: error.message }));
+  withDownload(`git:${target.name}`, fill('progressUpdating', { name: target.name }), () => target.run(choice, resolve), 500).catch((error: Error): GlistCheckoutResult => ({ success: false, message: error.message }));
 
 // An update that may change files: saved first, read again after.
 const change = async (target: CheckoutTarget, hooks: CheckoutUpdateHooks, choice?: GlistUpdateChoice, resolve?: boolean): Promise<GlistCheckoutResult> => {

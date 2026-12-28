@@ -55,9 +55,13 @@ await e2e({
   const dtx = page.locator('#plugins-list .plugin-row', { hasText: 'gipDtx' });
   await t.eventually('its plugin is listed, with where it is from', listed('gipDtx'), (row) => row.includes(`From ${host}/ada/gipdtx`), 20000);
   t.check('its other project is not', !(await rows()).some((row) => row.includes('Homework')));
+  gitlab.speed.slow = 40;
   await dtx.locator('.plugin-action').click();
+  await t.eventually('a notice stays while it installs', () => page.locator('.notice.working .notice-text').allInnerTexts(), (texts) => texts.includes('Installing gipDtx'));
   await t.eventually('it installs', () => fs.existsSync(path.join(w.plugins, 'gipDtx', 'gipDtx.h')), Boolean, 20000);
   await t.eventually('and can be added to the project', listed('gipDtx'), (row) => /\bAdd\b/.test(row), 10000);
+  t.check('the notice says so then', (await page.locator('.notice .notice-text').allInnerTexts()).join() === 'gipDtx is installed in glistplugins.');
+  gitlab.speed.slow = 0;
   t.check('the token is not in its settings', !t.read(path.join(w.plugins, 'gipDtx', '.git', 'config')).includes('glpat'));
   await dtx.locator('.plugin-name').click();
   await t.eventually('a click shows its README', () => page.locator('.readme-body').innerText().catch(() => ''), (text) => text.includes('How to use it'));

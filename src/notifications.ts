@@ -3,7 +3,8 @@ import { icon } from './icons';
 import { t } from './localization';
 
 // Balloons in the corner of the window, for what finished in the background:
-// "Pushed to origin", or why it could not be done, with buttons to act on it.
+// "Pushed to origin", or why it could not be done, with buttons to act on it;
+// and for what is still downloading, with a bar, until it is done.
 
 export interface NoticeAction {
   label: string;
@@ -100,6 +101,58 @@ export const notify = ({ text, kind = 'info', detail, error, actions = [], about
     notice.addEventListener('pointerenter', () => window.clearTimeout(timer));
     notice.addEventListener('pointerleave', () => { timer = window.setTimeout(dismiss, 3000); });
   }
-  // Only the latest few are kept.
-  while (host.children.length > 4) host.firstElementChild?.remove();
+  // Only the latest few are kept, and what is still being downloaded.
+  const ended = [...host.querySelectorAll('.notice:not(.working)')];
+  ended.slice(0, Math.max(0, ended.length - 4)).forEach((old) => old.remove());
+};
+
+export interface ProgressNotice {
+  show(progress: Omit<GlistDownload, 'id'>): void;
+  end(): void;
+}
+
+const megabytes = (bytes: number): string => (bytes / 1e6 < 10 ? (bytes / 1e6).toFixed(1) : String(Math.round(bytes / 1e6)));
+
+// One that stays, with a bar that moves without an end in sight until it is
+// known how far it has come. Closed by the person, the work goes on without it.
+export const notifyProgress = (text: string, about: string): ProgressNotice => {
+  withdrawNotice(about);
+  const notice = document.createElement('div');
+  notice.className = 'notice working';
+  notice.dataset.about = about;
+  const mark = document.createElement('span');
+  mark.className = 'notice-icon';
+  mark.append(icon('cloud-download'));
+  const body = document.createElement('div');
+  body.className = 'notice-body';
+  const title = document.createElement('p');
+  title.className = 'notice-text';
+  title.textContent = text;
+  const bar = document.createElement('progress');
+  bar.className = 'notice-bar';
+  bar.setAttribute('aria-label', text);
+  // Each percent read out would drown everything else.
+  const detail = document.createElement('p');
+  detail.className = 'notice-detail';
+  detail.setAttribute('aria-live', 'off');
+  detail.textContent = t('progressStarting');
+  body.append(title, bar, detail);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'notice-close';
+  close.title = t('progressHide');
+  close.setAttribute('aria-label', t('progressHide'));
+  close.append(icon('close'));
+  close.addEventListener('click', () => notice.remove());
+  notice.append(mark, body, close);
+  host.append(notice);
+  return {
+    show: ({ part, received, total, name, unpacking }) => {
+      if (part === undefined) bar.removeAttribute('value');
+      else bar.value = part;
+      const amount = !received ? '' : total ? t('progressAmount').replace('{received}', megabytes(received)).replace('{total}', megabytes(total)) : t('progressReceived').replace('{received}', megabytes(received));
+      detail.textContent = [part === undefined ? '' : `${Math.floor(part * 100)}%`, amount, unpacking ? t('progressUnpacking') : '', name ?? ''].filter(Boolean).join(' · ') || t('progressStarting');
+    },
+    end: () => notice.remove(),
+  };
 };

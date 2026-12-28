@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { createZstdDecompress } from 'node:zlib';
 import pinned from './debugger-packages.json';
+import { ofBytes, type TellProgress } from './download-progress';
 
 // The debugger Settings installs on Windows, where Glist's tools have none:
 // GDB from MSYS2's CLANG64 repository, the one zbin's compilers come from.
@@ -106,7 +107,7 @@ const prune = async (staging: string): Promise<void> => {
 // only takes the real folder's place once all of them are in. Other versions
 // installed before are removed afterwards.
 export const installDebugger = async (
-  home: string, report: (text: string) => void, sources = mirrors, release = debuggerRelease,
+  home: string, report: TellProgress, sources = mirrors, release = debuggerRelease,
 ): Promise<string> => {
   const installed = installedDebugger(home, release);
   if (installed) return installed;
@@ -119,12 +120,12 @@ export const installDebugger = async (
   const total = release.packages.reduce((sum, entry) => sum + entry.size, 0);
   let received = 0;
   for (const entry of release.packages) {
-    report(`${entry.file}\n`);
     const archive = path.join(downloads, entry.file);
-    await downloadPinned(sources, entry, archive);
-    await unpack(archive, staging);
+    const before = received;
+    await downloadPinned(sources, entry, archive, (bytes) => report(ofBytes(before + bytes, total, entry.file)));
     received += entry.size;
-    report(`  ${Math.round((received / total) * 100)}%\n`);
+    report(ofBytes(received, total, entry.file));
+    await unpack(archive, staging);
   }
   await prune(staging);
   await fs.writeFile(path.join(staging, doneMarker), `${release.name} ${release.version}\n`);

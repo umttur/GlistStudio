@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { readGitProgress, type TellProgress } from './download-progress';
 import { githubRepository } from './git-protection';
 import { remoteParts } from './plugin-sources';
 import { languages, type Language, type Words } from './languages';
@@ -24,11 +25,13 @@ export interface GitResult { code: number; stdout: string; stderr: string }
 // Logged commands are the ones that change a copy, and the fetch an update
 // starts with: shown in the Git console, as the Git tools' are, with the folder
 // they ran in. The many questions a background check asks are not.
-export type Git = (args: string[], cwd: string, logged?: boolean) => Promise<GitResult>;
+// One given progress is asked for it (--progress), which is told apart from what
+// git says.
+export type Git = (args: string[], cwd: string, logged?: boolean, progress?: TellProgress) => Promise<GitResult>;
 
 // Without a language, git answers in English, as the tests expect.
 export const gitRunner = (environment: () => NodeJS.ProcessEnv, report?: (entry: GlistGitConsoleEntry) => void, language?: () => string): Git =>
-  (args, cwd, logged = false) => new Promise((resolve) => {
+  (args, cwd, logged = false, progress = undefined) => new Promise((resolve) => {
     const show = logged && report ? report : (): void => undefined;
     show({ kind: 'command', text: ['git', '-C', path.basename(cwd), ...args].map((arg) => (/^[\w@%+=:,./{}^~-]+$/.test(arg) ? arg : `"${arg}"`)).join(' ') });
     const child = spawn('git', args, {
@@ -40,12 +43,19 @@ export const gitRunner = (environment: () => NodeJS.ProcessEnv, report?: (entry:
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString(); show({ kind: 'output', text: chunk.toString() }); });
-    child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString(); show({ kind: 'output', text: chunk.toString() }); });
+    const reader = progress && readGitProgress(progress);
+    const said = (text: string): void => {
+      if (!text) return;
+      stderr += text;
+      show({ kind: 'output', text });
+    };
+    child.stderr.on('data', (chunk: Buffer) => said(reader ? reader.read(chunk.toString()) : chunk.toString()));
     child.once('error', (error) => {
       show({ kind: 'error', text: error.message });
       resolve({ code: -1, stdout, stderr: error.message });
     });
     child.once('close', (code) => {
+      if (reader) said(reader.rest());
       if (code !== 0) show({ kind: 'error', text: '', code: code ?? -1 });
       resolve({ code: code ?? -1, stdout, stderr });
     });
@@ -60,6 +70,8 @@ export interface CheckoutContext {
   // Whether a remote's address is a fork of the source, as GitHub says (see githubForks).
   isForkOf?(address: string, source: string): Promise<boolean>;
   language(): Language;
+  // How far the download of an update is, for a copy by its name.
+  download?(name: string): TellProgress;
 }
 
 const lines = (result: GitResult): string[] => result.stdout.split('\n').map((line) => line.trim()).filter(Boolean);
@@ -164,7 +176,7 @@ export const createCheckouts = (context: CheckoutContext) => {
 
   // Where a copy stands against its source; fetching first when asked.
   const inspect = async (
-    folder: string, source: string, options: { fetch?: boolean; defaultBranch?: string; logged?: boolean } = {},
+    folder: string, source: string, options: { fetch?: boolean; defaultBranch?: string; logged?: boolean; progress?: TellProgress } = {},
   ): Promise<GlistCheckout> => {
     if (!isCheckout(folder)) return { repository: false };
     const remote = await sourceRemote(folder, source);
@@ -177,7 +189,7 @@ export const createCheckouts = (context: CheckoutContext) => {
     const main = await defaultBranch(folder, remote, options.defaultBranch, options.fetch === true);
     state.defaultBranch = main;
     if (options.fetch) {
-      const fetched = await git(['fetch', '--quiet', remote, main], folder, options.logged);
+      const fetched = await git(['fetch', options.progress ? '--progress' : '--quiet', remote, main], folder, options.logged, options.progress);
       if (fetched.code !== 0) state.fetchError = gitMessage(fetched, say('commandFailed', { command: 'fetch' }));
     }
     const target = `refs/remotes/${remote}/${main}`;
@@ -206,7 +218,7 @@ export const createCheckouts = (context: CheckoutContext) => {
   ): Promise<GlistCheckoutResult> => {
     const remote = isCheckout(folder) ? await sourceRemote(folder, source) : null;
     if (!remote) return failed(say('notFromSource', { name, source }));
-    const state = await inspect(folder, source, { fetch: true, defaultBranch: options.defaultBranch, logged: true });
+    const state = await inspect(folder, source, { fetch: true, defaultBranch: options.defaultBranch, logged: true, progress: context.download?.(name) });
     // What changes the copy shows in the Git console.
     const change = (args: string[]): Promise<GitResult> => git(args, folder, true);
     const main = state.defaultBranch ?? 'main';

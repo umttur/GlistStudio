@@ -11,6 +11,7 @@ import path from 'node:path';
 //   env      the environment git is run in to make them
 //   tokens   { token: scopes }, as { 'glpat-one': ['read_api', 'read_repository'] }
 //   groups   the names that are groups rather than users
+// Its speed.slow, in milliseconds, is how long each answer of a repository takes.
 export const startGitLab = async ({ folder, env, tokens, groups = [] }) => {
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   mkdirSync(folder, { recursive: true });
@@ -42,7 +43,8 @@ export const startGitLab = async ({ folder, env, tokens, groups = [] }) => {
     return project;
   };
 
-  const server = http.createServer((request, response) => {
+  const speed = { slow: 0 };
+  const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://127.0.0.1');
     requests.push(request.url);
     const send = (status, body, headers = {}) => {
@@ -51,6 +53,7 @@ export const startGitLab = async ({ folder, env, tokens, groups = [] }) => {
     };
     const [kind, given] = (request.headers.authorization ?? '').split(' ');
     if (!url.pathname.startsWith('/api/')) {
+      if (speed.slow) await new Promise((resolve) => { setTimeout(resolve, speed.slow); });
       const token = kind === 'Basic' ? Buffer.from(given, 'base64').toString().split(':').slice(1).join(':') : '';
       if (!tokens[token]) return send(401, 'HTTP Basic: Access denied', { 'WWW-Authenticate': 'Basic realm="GitLab"' });
       if (!tokens[token].includes('read_repository')) return send(403, 'Forbidden');
@@ -87,7 +90,7 @@ export const startGitLab = async ({ folder, env, tokens, groups = [] }) => {
   await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   const { port } = server.address();
   return {
-    url: `http://127.0.0.1:${port}`, port, requests, tokens, create, publish,
+    url: `http://127.0.0.1:${port}`, port, requests, tokens, speed, create, publish,
     close: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }),
   };
 };

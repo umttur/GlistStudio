@@ -47,7 +47,7 @@ import { applyPatchFiles, applyPatchFromClipboard } from './patches';
 import { SearchEverywhere, type SymbolHit } from './search-everywhere';
 import { declarationAt } from './symbol-signature';
 import { cloneDialog, formDialog, identityDialog, pushDialog, type PushEntry } from './git-dialogs';
-import { PluginsView, pluginTarget } from './plugins-view';
+import { installPlugin, PluginsView, pluginTarget } from './plugins-view';
 import { setUpPluginSources } from './plugin-sources-dialog';
 import { setUpExport, type ExportRequest } from './export-dialog';
 import { EngineView, engineTarget } from './engine-view';
@@ -74,6 +74,7 @@ import { applyLanguage, getLanguage, percent, t, type TranslationKey } from './l
 import { renderImagePage, type ImagePage } from './image-page';
 import { designHeaderMark } from './gui-design';
 import { renderGuiDesigner, type GuiDesignerPage } from './gui-designer-page';
+import { withDownload } from './download-notice';
 import { selectionLimit } from './editor-context';
 import { imageType } from './images';
 import { renderDatabasePage, type DatabasePage } from './database-page';
@@ -3692,10 +3693,7 @@ const noticeWebNeeds = (result: GlistWebRun, again: () => void): void => {
   const action = result.missingEmscripten ? { label: t('installEmscripten'), run: () => { void installEmscripten(again); } } : {
     label: t('installMissingPlugin').replace('{name}', plugin),
     run: () => {
-      void window.glistAPI.installPlugin(plugin).then((installed) => {
-        notify({ text: installed.message, kind: installed.success ? 'success' : 'error' });
-        if (installed.success) again();
-      });
+      void installPlugin(plugin).then((installed) => { if (installed) again(); });
     },
   };
   notify({ text: result.message, kind: 'error', actions: [action] });
@@ -3738,9 +3736,11 @@ const installEmscripten = async (then: () => void): Promise<void> => {
   if (isBuildRunning || isStarting || !(await confirmDialog(t('installEmscriptenConfirm')))) return;
   showPanel('output');
   const run = outputHistory.begin('web');
-  const result = await window.glistAPI.installEmscripten();
+  const result = await withDownload('emscripten', t('progressInstalling').replace('{name}', 'Emscripten'), () => window.glistAPI.installEmscripten())
+    .catch((error: Error): GlistProcessResult => ({ success: false, message: error.message }));
   appendOutput(result.message, result.success ? 'success' : 'error', run);
   outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
+  if (!run.stopRequested) notify({ text: result.message, kind: result.success ? 'success' : 'error', actions: result.success ? [] : [{ label: t('showOutput'), run: () => showPanel('output') }] });
   if (result.success) then();
 };
 

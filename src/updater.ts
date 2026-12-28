@@ -1,11 +1,12 @@
 import { accessSync, constants, existsSync, promises as fs, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { app, shell } from 'electron';
+import { ofBytes, steadily, type TellProgress } from './download-progress';
 import { log } from './log';
 import { studioHome } from './studio';
 import {
   appImagesLeftBeside, assetFor, download, heldBack, installMacApp, isNewer, keptAppImage, newerRelease, releaseAt, releases, replaceAppImage,
-  rollBackSquirrel, rollbackChoices as choicesFrom, runWindowsSetup, squirrelPrefers, squirrelVersion, stagedAppImage, stageKeptMacApp, stageMacApp, type Release,
+  rollBackSquirrel, rollbackChoices as choicesFrom, runWindowsSetup, squirrelPrefers, squirrelVersion, stagedAppImage, stageKeptMacApp, stageMacApp, type Release, type ReleaseAsset,
 } from './update-release';
 
 // Glist Studio updating itself from its published GitHub releases. A newer
@@ -32,6 +33,7 @@ let staged: Staged | null = null;
 let restartRequested = false;
 let listener: (update: GlistUpdateState) => void = () => undefined;
 let listed: Release[] = [];
+let tellDownload: TellProgress = () => undefined;
 
 const updatesFolder = (): string => path.join(studioHome(), 'updates');
 const heldFile = (): string => path.join(updatesFolder(), 'held.json');
@@ -51,6 +53,11 @@ const publish = (next: Omit<GlistUpdateState, 'current'>): GlistUpdateState => {
   state = { ...next, current: app.getVersion(), held: held() ?? undefined };
   listener(state);
   return state;
+};
+
+const downloadTold = (asset: ReleaseAsset, file: string): Promise<void> => {
+  const told = steadily(tellDownload);
+  return download(asset, file, (part) => told(ofBytes(part * asset.size, asset.size)));
 };
 
 const writable = (folder: string): boolean => {
@@ -131,7 +138,7 @@ const stage = async (version: string, place: Place, rollback: boolean, release: 
     if (!asset) throw new Error(`No installer for this computer in ${version}`);
     const setup = path.join(updatesFolder(), version, asset.name);
     await fs.mkdir(path.dirname(setup), { recursive: true });
-    await download(asset, setup);
+    await downloadTold(asset, setup);
     // Squirrel's setup starts the app when it is done, so it only runs when asked to.
     return { version, rollback, install: (relaunch) => { if (relaunch) { after(); runWindowsSetup(setup); } } };
   }
@@ -139,7 +146,7 @@ const stage = async (version: string, place: Place, rollback: boolean, release: 
     const next = stagedAppImage(updatesFolder(), version);
     await fs.mkdir(path.dirname(next), { recursive: true });
     if (kept.includes(version)) await fs.copyFile(keptAppImage(updatesFolder(), version), next);
-    else if (asset) await download(asset, next);
+    else if (asset) await downloadTold(asset, next);
     else throw new Error(`No AppImage for this computer in ${version}`);
     await fs.chmod(next, 0o755);
     return {
@@ -160,7 +167,8 @@ const stage = async (version: string, place: Place, rollback: boolean, release: 
   if (existsSync(keptBundle(place, version))) bundle = await stageKeptMacApp(keptBundle(place, version), version, path.join(folder, 'staged'));
   else if (asset) {
     const file = path.join(folder, asset.name);
-    await download(asset, file);
+    await downloadTold(asset, file);
+    tellDownload({ unpacking: true });
     bundle = await stageMacApp(file, version);
   } else if (image) bundle = await stageMacApp(path.join(folder, image), version);
   else throw new Error(`No disk image in ${version}`);
@@ -193,6 +201,8 @@ const check = async (previews: boolean): Promise<GlistUpdateState> => {
 };
 
 export const setUpdateListener = (next: (update: GlistUpdateState) => void): void => { listener = next; };
+// How far the download of one is.
+export const setUpdateProgress = (next: TellProgress): void => { tellDownload = next; };
 
 export const updateState = (): GlistUpdateState => (app.isPackaged
   ? { ...state, current: app.getVersion(), held: held() ?? undefined } : { state: 'unavailable' });

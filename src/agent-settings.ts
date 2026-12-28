@@ -1,4 +1,6 @@
+import { withDownload } from './download-notice';
 import { t, type TranslationKey } from './localization';
+import { notify } from './notifications';
 
 // Settings > Agents: which coding agents the Agent tab offers. All are off
 // until turned on; one that is not installed can be installed from here.
@@ -112,7 +114,8 @@ export class AgentSettings {
     this.render();
     this.log(`\n── ${agent.name} ────────────────────────────────\n`);
     try {
-      const result = await window.glistAPI.installAgent(agent.id);
+      const result = await withDownload('agent', t('progressInstalling').replace('{name}', agent.name), () => window.glistAPI.installAgent(agent.id));
+      notify({ text: `${agent.name}: ${result.message}`, kind: result.success ? 'success' : 'error' });
       this.log(`${result.message}\n`, result.success ? 'success' : 'error');
       if (!result.success) this.controls.error.textContent = result.message;
       // Installing it means wanting it: it is turned on.

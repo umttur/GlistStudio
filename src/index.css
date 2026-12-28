@@ -781,7 +781,14 @@ html[data-kind="light"] .settings-tab.active { background: var(--ui-raised); }
 #glist-install-dialog { width: min(760px, calc((100vw - 32px) / var(--page-zoom, 1))); }
 .glist-install-location { margin: 10px 0 0; color: var(--ui-fg-strong); font-family: var(--font-code); font-size: var(--font-code-size); }
 .glist-install-step { margin: 0 0 8px; color: var(--ui-fg-strong); }
-.glist-install-bar { width: 100%; height: 6px; accent-color: var(--ui-accent); }
+.glist-install-bar { width: 100%; height: 6px; }
+/* A bar drawn in the theme's colors: the browser's own has a track for light pages. */
+.glist-install-bar, .notice-bar { overflow: hidden; border: 0; border-radius: 3px; background: var(--ui-border-strong); appearance: none; }
+.glist-install-bar::-webkit-progress-bar, .notice-bar::-webkit-progress-bar { background: transparent; }
+.glist-install-bar::-webkit-progress-value, .notice-bar::-webkit-progress-value { border-radius: 3px; background: var(--ui-accent); transition: width 0.2s; }
+.glist-install-bar:indeterminate, .notice-bar:indeterminate { background: linear-gradient(90deg, transparent 0 35%, var(--ui-accent) 35% 65%, transparent 65%) 0 0 / 200% 100% var(--ui-border-strong); animation: bar-moves 1.6s linear infinite; }
+@keyframes bar-moves { from { background-position: 130% 0; } to { background-position: -70% 0; } }
+@media (prefers-reduced-motion: reduce) { .glist-install-bar:indeterminate, .notice-bar:indeterminate { background-position: 50% 0; animation: none; } }
 .install-terminal { height: calc(260px / var(--page-zoom, 1)); margin-top: 10px; border: 1px solid var(--ui-border-strong); border-radius: 4px; overflow: hidden; }
 .glist-install-result { margin: 10px 0 0; color: var(--ansi-green); }
 .glist-install-result.failed { color: var(--ui-danger); }
@@ -1368,6 +1375,8 @@ html[data-kind="light"] .monaco-editor { --blame-bar: 0.62 0.13; --blame-lift: 0
 .notice.error .notice-icon { color: var(--ui-danger); }
 .notice-text { margin: 0; color: var(--ui-fg-strong); line-height: 1.4; }
 .notice-detail { margin: 4px 0 0; color: var(--ui-fg-muted); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.notice-bar { display: block; width: 100%; height: 5px; margin: 8px 0 6px; }
+.notice.working .notice-detail { font-variant-numeric: tabular-nums; }
 .notice-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .notice-actions button { height: 24px; padding: 0 9px; border: 1px solid var(--ui-border-strong); border-radius: 4px; color: var(--ui-fg); background: var(--ui-hover); font-size: 11px; cursor: pointer; }
 .notice-actions button:first-child { border-color: var(--ui-accent); color: var(--ui-on-accent); background: var(--ui-accent); }
