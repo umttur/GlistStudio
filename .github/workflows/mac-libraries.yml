@@ -1,0 +1,74 @@
+name: Mac libraries
+
+# The libraries an exported Mac app carries, for Intel and Apple silicon
+# (mac-libraries/build.sh), as a release of their own that Glist Studio
+# downloads: mac-libraries-1, and so on. A pull request that changes them only
+# builds and checks them. Once it is on main they are published, under the
+# number in mac-libraries/version, which goes up with every change: a published
+# one is never replaced, since the studio knows it by its SHA-256.
+on:
+  push:
+    branches: [main]
+    paths: ['mac-libraries/**', '.github/workflows/mac-libraries.yml']
+  pull_request:
+    paths: ['mac-libraries/**', '.github/workflows/mac-libraries.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-libraries-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build
+    # Builds for both, and runs the Intel half; GitHub runs short of arm64 Macs.
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      published: ${{ steps.tag.outputs.published }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        name: Look for a release of this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="mac-libraries-$(cat mac-libraries/version)"
+          published=no
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then published=yes; echo "$tag is published already."; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: mac-libraries/build.sh "$RUNNER_TEMP/build"
+      - name: Check
+        run: mac-libraries/check.sh "$RUNNER_TEMP/build/mac-libraries.tar.xz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-libraries
+          path: ${{ runner.temp }}/build/mac-libraries.tar.xz
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    if: github.event_name == 'push' && needs.build.outputs.published == 'no'
+    needs: build
+    runs-on: ubuntu-latest
+    # The only job that can write: it creates the release.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-libraries
+      # A prerelease and never the latest, so nobody takes it for a Glist Studio.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          gh release create "$TAG" mac-libraries.tar.xz --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Mac libraries ${TAG##*-}" \
+            --notes "What Glist Studio builds exported Mac apps with, for Intel Macs and Apple silicon from macOS 12 on. Glist Studio downloads it by itself; it is not an app. SHA-256: $(sha256sum mac-libraries.tar.xz | cut -d ' ' -f 1)"
