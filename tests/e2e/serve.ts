@@ -1,3 +1,4 @@
+import './offline';
 import path from 'node:path';
 import { startWebServer } from '../../src/web/server';
 

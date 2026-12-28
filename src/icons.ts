@@ -1,4 +1,5 @@
 import add from '@vscode/codicons/src/icons/add.svg';
+import broadcast from '@vscode/codicons/src/icons/broadcast.svg';
 import chevronRight from '@vscode/codicons/src/icons/chevron-right.svg';
 import circleFilled from '@vscode/codicons/src/icons/circle-filled.svg';
 import clearAll from '@vscode/codicons/src/icons/clear-all.svg';
@@ -87,6 +88,7 @@ import symbolVariable from '@vscode/codicons/src/icons/symbol-variable.svg';
 // They are inline SVG, so they take the color of the text around them.
 const icons = {
   add,
+  broadcast,
   'arrow-down': arrowDown,
   'arrow-up': arrowUp,
   'case-sensitive': caseSensitive,

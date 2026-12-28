@@ -6,7 +6,8 @@ import path from 'node:path';
 // web-build.ts): the folder it was built in, on a port of its own on
 // 127.0.0.1 only, read as files are asked for, never cached, so a page
 // reloaded after the next build gets the new one. Started on the first run
-// and kept for the backend's life; each run points it at its folder.
+// and kept for the backend's life; each run points it at its folder. An app
+// shared online (web-share.ts) has a server of its own, which marks its answers.
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm',
@@ -14,7 +15,7 @@ const types: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.svg': 'image/svg+xml',
 };
 
-export const createWebServer = () => {
+export const createWebServer = (headers: Record<string, string> = {}) => {
   let folder = '';
   let server: http.Server | null = null;
   let port = 0;
@@ -26,7 +27,7 @@ export const createWebServer = () => {
     }
     let name: string;
     try { name = decodeURIComponent(new URL(request.url ?? '/', 'http://127.0.0.1').pathname); } catch { name = ''; }
-    const file = path.resolve(folder, `.${name}`);
+    const file = path.resolve(folder, `.${name === '/' ? '/index.html' : name}`);
     const relative = path.relative(folder, file);
     if (!folder || !name || relative.startsWith('..') || path.isAbsolute(relative) || name.includes('\0')) {
       response.writeHead(404).end();
@@ -41,6 +42,7 @@ export const createWebServer = () => {
       'Content-Type': types[path.extname(file).toLowerCase()] ?? 'application/octet-stream',
       'Content-Length': stats.size,
       'Cache-Control': 'no-store',
+      ...headers,
     });
     if (request.method === 'HEAD') { response.end(); return; }
     createReadStream(file).on('error', () => response.destroy()).pipe(response);
@@ -64,6 +66,7 @@ export const createWebServer = () => {
     },
     stop: (): void => {
       server?.close();
+      server?.closeAllConnections();
       server = null;
     },
   };

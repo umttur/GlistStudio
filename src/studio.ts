@@ -33,12 +33,13 @@ import { WindowDatabases, type DatabaseChannel } from './database-client';
 import { diffDatabase, fileStamp } from './database-diff';
 import { gatherModel, modelBytes } from './model-files';
 import { modelType } from './models';
+import { installedProgram, installProgram, removeProgram } from './pinned-program';
 import { glistRoot, studioHome } from './studio-places';
 import { githubRemotes, readRepositoryHead, type RepositoryHead } from './repository-head';
 import { checkShader } from './shader-check';
 import { isGlistEngine, isPublishedPlugin, track } from './metrics';
 import { cacheArguments, cacheFolder, cacheIncludeFile, cacheStats, cacheTakes, ccacheBuild, ccacheRuns, ccacheVersion, clearCache, configuredInclude, installCcache, installedCcache, removeCcache } from './build-cache';
-import { desktopSystem, exportConfigureArgs, exportDesktop, exportFolderName, exportWeb, markupText, MissingLibraries, type ExportedApp } from './app-export';
+import { copyWebApp, desktopSystem, exportConfigureArgs, exportDesktop, exportFolderName, exportWeb, markupText, MissingLibraries, type ExportedApp } from './app-export';
 import { readIconSizes, type IconSizes } from './app-icon';
 import {
   androidBuildsHere, androidPlugin, createKey, findAndroidSdk, findJdk, gradleCommand, gradleOutput, gradleProblem, keyProblem, packAndroid, writeAndroidProject, type Computer,
@@ -57,6 +58,7 @@ import {
   appName, emscriptenVersion, emsdkEnvironment, emsdkRepository, findEmsdk, webConfigureArgs, webOutputs, webProjectInclude, webProjectIncludeName, webTabPage, webTabPageName,
 } from './web-build';
 import { createWebServer } from './web-serve';
+import { cloudflared, createShare, ShareFailed, type ShareState } from './web-share';
 
 // What the backend needs from whoever hosts it: the Electron main process or
 // the browser preview server.
@@ -422,6 +424,7 @@ const createProjectFromTemplate = async (
     const eclipse = await fs.readFile(eclipsePath, 'utf8');
     await fs.writeFile(eclipsePath, eclipse.replace(/<name>[^<]+<\/name>/, `<name>${projectName}</name>`), 'utf8');
   }
+  stopShare();
   activeProjectRoot = target;
   chosenTarget = null;
   runArguments = [];
@@ -1262,7 +1265,55 @@ const runWeb = async (): Promise<GlistWebRun> => {
   await fs.writeFile(path.join(folder, webTabPageName), webTabPage(page, markupText(name), name), 'utf8');
   const address = `http://127.0.0.1:${await webServer.serve(folder)}/`;
   const url = `${address}${encodeURIComponent(`${name}.html`)}`;
+  // Those it is shared with get this one from now on.
+  await share.update().catch((error: unknown) => sendToRenderer('run:output', `${msg('shareNotUpdated')} ${error instanceof Error ? error.message : String(error)}\n`));
   return { success: true, message: msg('webServed').replace('{url}', url), app: { name, url, tab: `${address}${webTabPageName}` } };
+};
+
+// Run > Share Online (web-share.ts): a copy of the last web build, as an export
+// of it would be, in a folder of its own. Two take turns, since the one before
+// is still being given out while the next is copied.
+let shareTurn = 0;
+// The last share's copies, on their way out.
+let shareGone: Promise<void> = Promise.resolve();
+const shareFolder = (projectRoot: string): string => path.join(projectRoot, '_build', 'WebShare');
+const copyToShare = async (projectRoot: string): Promise<string> => {
+  await shareGone;
+  shareTurn = 1 - shareTurn;
+  const folder = path.join(shareFolder(projectRoot), String(shareTurn));
+  await copyWebApp(buildDirectoryFor(projectRoot, 'Web'), await webAppName(projectRoot), folder, (await readExportSettings(projectRoot)).name, new Map());
+  return folder;
+};
+const describeShare = (state: ShareState): GlistShare => ({
+  ...state,
+  problem: state.problem && msg(state.problem),
+  ...(state.status === 'off' && !installedProgram(studioHome(), cloudflared) ? { download: cloudflared.build?.size } : {}),
+});
+const share = createShare({
+  changed: (state) => sendToRenderer('share:changed', describeShare(state)),
+  program: async (signal, progress) => {
+    const { build } = cloudflared;
+    if (!build) throw new ShareFailed('shareNoProgram');
+    const installed = installedProgram(studioHome(), cloudflared);
+    if (installed && await cloudflared.starts(installed)) return installed;
+    // One an antivirus took or keeps from starting is fetched once more.
+    if (installed) await removeProgram(studioHome(), cloudflared);
+    let told = 0;
+    return installProgram(studioHome(), cloudflared, signal, (received) => {
+      const part = Math.floor((received / build.size) * 100) / 100;
+      if (part > told) { told = part; progress(part); }
+    });
+  },
+  settings: path.join(studioHome(), 'cloudflared'),
+});
+const startShare = async (): Promise<void> => {
+  const projectRoot = requireProjectRoot();
+  if (!existsSync(path.join(buildDirectoryFor(projectRoot, 'Web'), `${await webAppName(projectRoot)}.html`))) throw new Error(msg('shareNothing'));
+  await share.start((await readExportSettings(projectRoot)).name, () => copyToShare(projectRoot));
+};
+export const stopShare = (): void => {
+  share.stop();
+  if (activeProjectRoot) shareGone = fs.rm(shareFolder(activeProjectRoot), { recursive: true, force: true }).catch((): undefined => undefined);
 };
 // Run > Export: the app built for this computer, for the web, for Android or for
 // iOS, with all it needs, into the project's _export folder (app-export.ts,
@@ -1637,6 +1688,7 @@ export const openProjectAt = async (projectRoot: string): Promise<GlistProjectIn
   const root = path.resolve(projectRoot);
   if (!(await fs.stat(root)).isDirectory()) throw new Error(msg('folderRequired'));
   databases.closeAll();
+  stopShare();
   activeProjectRoot = root;
   chosenTarget = null;
   runArguments = [];
@@ -2499,6 +2551,9 @@ export const studio: Handlers = {
   profilerStatus,
   installProfiler,
   runWeb,
+  shareState: () => describeShare(share.state()),
+  startShare,
+  stopShare,
   installEmscripten,
   exportState,
   setExportSettings,
