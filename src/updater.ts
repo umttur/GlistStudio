@@ -5,7 +5,7 @@ import { ofBytes, steadily, type TellProgress } from './download-progress';
 import { log } from './log';
 import { studioHome } from './studio';
 import {
-  appImagesLeftBeside, assetFor, download, heldBack, installMacApp, isNewer, keptAppImage, newerRelease, releaseAt, releases, replaceAppImage,
+  appImagesLeftBeside, assetFor, download, heldBack, installMacApp, isNewer, keptAppImage, newerRelease, releaseOf, releases, replaceAppImage,
   rollBackSquirrel, rollbackChoices as choicesFrom, runWindowsSetup, squirrelPrefers, squirrelVersion, stagedAppImage, stageKeptMacApp, stageMacApp, type Release, type ReleaseAsset,
 } from './update-release';
 
