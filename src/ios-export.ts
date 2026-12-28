@@ -365,9 +365,9 @@ export const xcodeProblem = (output: string): { kind: 'license' | 'platform' | '
 };
 
 export const packIos = async ({ settings, apple }: IosApp, place: IosPlace, output: string): Promise<ExportedApp> => {
-  const exports = await exportPlace(output, 'iOS');
+  const folder = await exportPlace(output, 'iOS');
   const simulator = apple.for === 'simulator';
-  const target = path.join(exports, `${fileNameOf(settings.name)} ${settings.version}${{ simulator: ' simulator.app', devices: ' test.ipa', store: '.ipa' }[apple.for]}`);
+  const target = path.join(folder, `${fileNameOf(settings.name)} ${settings.version}${{ simulator: ' simulator.app', devices: ' test.ipa', store: '.ipa' }[apple.for]}`);
   const from = simulator ? path.join(iosBuildFolder(place, apple.for), 'Release-iphonesimulator', `${productName(settings)}.app`)
     : path.join(ipaFolder(place), (await fs.readdir(ipaFolder(place))).find((entry) => entry.endsWith('.ipa')) ?? 'none.ipa');
   await fs.rm(target, { recursive: true, force: true });
