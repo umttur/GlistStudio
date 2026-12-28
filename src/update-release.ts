@@ -88,13 +88,16 @@ export const latestTag = async (source: ReleaseSource): Promise<string | null> =
   return tag ? decodeURIComponent(tag) : null;
 };
 
+// Not all releases are Glist Studio's: mac-libraries-1 is what exported Mac apps are built with.
+const isVersion = (tag: string): boolean => /^v\d/.test(tag);
+
 // Releases, previews included, from the repository's releases feed, newest
 // first: like /releases/latest it is not rate limited the way the API is.
 export const feedTags = async (source: ReleaseSource): Promise<string[]> => {
   const response = await fetch(`${source.site}/${source.repository}/releases.atom`, { headers: { 'User-Agent': userAgent } });
   if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
   const tags = [...(await response.text()).matchAll(/\/releases\/tag\/([^"<>\s/?#]+)/g)].map((match) => decodeURIComponent(match[1]));
-  return [...new Set(tags)].sort((left, right) => (isNewer(left, right) ? -1 : isNewer(right, left) ? 1 : 0));
+  return [...new Set(tags)].filter(isVersion).sort((left, right) => (isNewer(left, right) ? -1 : isNewer(right, left) ? 1 : 0));
 };
 
 // The version of the app a tag's build makes: 26.2.0 for v26.2, as release.yml
@@ -140,7 +143,7 @@ export const releases = async (source: ReleaseSource): Promise<Release[]> => {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': userAgent },
   });
   if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-  return ((await response.json()) as ApiRelease[]).map(fromApi)
+  return ((await response.json()) as ApiRelease[]).filter((release) => isVersion(release.tag_name)).map(fromApi)
     .sort((left, right) => (isNewer(left.version, right.version) ? -1 : isNewer(right.version, left.version) ? 1 : 0));
 };
 

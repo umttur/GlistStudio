@@ -56,12 +56,12 @@ const server = http.createServer((request, response) => {
   } else if (request.url === '/owner/repo/releases.atom') {
     // Previews and releases alike, and v0.0.6, whose release is still a draft.
     response.writeHead(200, { 'Content-Type': 'application/atom+xml' });
-    response.end(['v0.0.6', 'v0.0.5-dev.2', 'v0.0.5-dev.12', 'v0.0.4', 'v0.0.5-dev.1', 'v0.0.5-dev.12'].map((tag) =>
+    response.end(['mac-libraries-1', 'v0.0.6', 'v0.0.5-dev.2', 'v0.0.5-dev.12', 'v0.0.4', 'v0.0.5-dev.1', 'v0.0.5-dev.12'].map((tag) =>
       `<entry><link rel="alternate" type="text/html" href="${base}/owner/repo/releases/tag/${tag}"/></entry>`).join(''));
   } else if (request.url === '/api/repos/owner/repo/releases?per_page=50') {
     // The API's list, in no particular order: drafts are not in it for anyone else.
     response.writeHead(200, { 'Content-Type': 'application/json' });
-    response.end(JSON.stringify(['v0.0.4', 'v0.0.5-dev.12', 'v0.0.3', 'v0.0.5-dev.2', 'v0.0.2'].map((tag) => ({
+    response.end(JSON.stringify(['v0.0.4', 'v0.0.5-dev.12', 'mac-libraries-1', 'v0.0.3', 'v0.0.5-dev.2', 'v0.0.2'].map((tag) => ({
       tag_name: tag, html_url: `${base}/owner/repo/releases/tag/${tag}`, prerelease: tag.includes('-dev'),
       assets: tag === 'v0.0.2' ? [] : [{ name: `Glist-Studio-${tag.slice(1)}-macos-universal.dmg`, browser_download_url: `${base}/x`, digest: null, size: 1 }],
     }))));
@@ -99,7 +99,7 @@ const source = { site: base, api: `${base}/api`, repository: 'owner/repo' };
 
 try {
   assert.equal(await latestTag(source), 'v0.0.3');
-  assert.deepEqual(await feedTags(source), ['v0.0.6', 'v0.0.5-dev.12', 'v0.0.5-dev.2', 'v0.0.5-dev.1', 'v0.0.4'], 'newest first, previews included');
+  assert.deepEqual(await feedTags(source), ['v0.0.6', 'v0.0.5-dev.12', 'v0.0.5-dev.2', 'v0.0.5-dev.1', 'v0.0.4'], 'newest first, previews included, and nothing that is no Glist Studio');
   // A draft's tag in the feed is passed over for the newest release that can be downloaded.
   assert.equal(await releaseAt(source, 'v0.0.6'), null, 'a draft is not shown');
   assert.equal((await newerRelease(source, '0.0.4', true))?.version, '0.0.5-dev.12');
