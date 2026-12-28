@@ -33,7 +33,7 @@ import { WindowDatabases, type DatabaseChannel } from './database-client';
 import { diffDatabase, fileStamp } from './database-diff';
 import { gatherModel, modelBytes } from './model-files';
 import { modelType } from './models';
-import { glistRoot, studioHome } from './studio-places';
+import { asSpelled, glistRoot, studioHome } from './studio-places';
 import { githubRemotes, readRepositoryHead, type RepositoryHead } from './repository-head';
 import { checkShader } from './shader-check';
 import { isGlistEngine, isPublishedPlugin, track } from './metrics';
@@ -413,9 +413,9 @@ const createProjectFromTemplate = async (
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(projectName)) throw new Error(msg('invalidName'));
   const source = path.join(host.templateRoot, templateName);
   const directory = projectsDirectory();
-  const target = path.join(directory, projectName);
-  if (existsSync(target)) throw new Error(msg('projectExists'));
+  if (existsSync(path.join(directory, projectName))) throw new Error(msg('projectExists'));
   await fs.mkdir(directory, { recursive: true });
+  const target = path.join(await asSpelled(directory), projectName);
   await fs.cp(source, target, { recursive: true, force: false, errorOnExist: true });
   const eclipsePath = path.join(target, '.project');
   if (existsSync(eclipsePath)) {
@@ -815,8 +815,9 @@ const readTargets = async (projectRoot: string, buildType: BuildType): Promise<G
     if (indexes.length === 0) return [];
     const index = await json(indexes[indexes.length - 1]);
     const codemodel = await json(index.reply['client-gliststudio']['codemodel-v2'].jsonFile);
+    // The source folder is the project's, spelled as every other path here.
     const { source: sourceRoot, build: buildRoot } = codemodel.paths as { source: string; build: string };
-    const workspaceRoot = findAncestorWith(projectRoot, path.join('GlistEngine', 'engine')) ?? path.resolve(projectRoot, '..', '..');
+    const workspaceRoot = findAncestorWith(sourceRoot, path.join('GlistEngine', 'engine')) ?? path.resolve(sourceRoot, '..', '..');
     const plugins = path.join(workspaceRoot, 'glistplugins');
     const appName = await readAppName(projectRoot);
     const targets: GlistTarget[] = [];
@@ -826,7 +827,7 @@ const readTargets = async (projectRoot: string, buildType: BuildType): Promise<G
       if (!type) continue;
       const source = path.resolve(sourceRoot, target.paths?.source ?? '.');
       const plugin = isInside(plugins, source) ? path.relative(plugins, source).split(path.sep)[0] : '';
-      const group: GlistTarget['group'] = isInside(projectRoot, source) ? 'project'
+      const group: GlistTarget['group'] = isInside(sourceRoot, source) ? 'project'
         : isInside(path.join(workspaceRoot, 'GlistEngine'), source) ? 'engine' : plugin ? 'plugin' : 'other';
       const artifact = type === 'executable' && target.artifacts?.[0]?.path ? path.resolve(buildRoot, target.artifacts[0].path) : undefined;
       targets.push({ name: target.name, type, group, owner: group === 'plugin' ? plugin : '', app: group === 'project' && target.name === appName, ...(artifact ? { artifact } : {}) });
@@ -1594,9 +1595,10 @@ const recentProjectsFile = (): string => path.join(studioHome(), 'recent-project
 const readRecentProjects = async (): Promise<RecentProject[]> => {
   try {
     const saved = JSON.parse(await fs.readFile(recentProjectsFile(), 'utf8')) as unknown;
-    return Array.isArray(saved)
-      ? saved.filter((entry): entry is RecentProject => typeof entry?.root === 'string' && Number.isFinite(entry?.openedAt))
-      : [];
+    const entries = (Array.isArray(saved) ? saved : []).filter((entry): entry is RecentProject => typeof entry?.root === 'string' && Number.isFinite(entry?.openedAt));
+    // Once each: remembered in two spellings, it is one folder.
+    const spelled = await Promise.all(entries.map(async (entry) => ({ ...entry, root: await asSpelled(entry.root) })));
+    return spelled.filter((entry, index) => spelled.findIndex((other) => other.root === entry.root) === index);
   } catch {
     return [];
   }
@@ -1619,7 +1621,7 @@ const listProjects = async (): Promise<GlistProjectSummary[]> => {
   const recent = await readRecentProjects();
   const openedAt = new Map(recent.map((entry) => [entry.root, entry.openedAt]));
   const roots = new Set<string>();
-  const directory = projectsDirectory();
+  const directory = await asSpelled(projectsDirectory());
   const entries = await fs.readdir(directory, { withFileTypes: true }).catch((): Dirent[] => []);
   entries
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && existsSync(path.join(directory, entry.name, 'CMakeLists.txt')))
@@ -1632,7 +1634,7 @@ const listProjects = async (): Promise<GlistProjectSummary[]> => {
 };
 
 export const openProjectAt = async (projectRoot: string): Promise<GlistProjectInfo> => {
-  const root = path.resolve(projectRoot);
+  const root = await asSpelled(path.resolve(projectRoot));
   if (!(await fs.stat(root)).isDirectory()) throw new Error(msg('folderRequired'));
   databases.closeAll();
   activeProjectRoot = root;

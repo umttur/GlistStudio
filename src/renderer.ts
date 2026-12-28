@@ -83,7 +83,7 @@ import { renderModelPage, type ModelPage } from './model-page';
 import { modelType } from './models';
 import { renderMediaPage, type MediaPage } from './media-page';
 import { mediaType } from './media';
-import { loadSession, restorableTab, saveSession, type ProjectSession } from './project-session';
+import { followSpelling, loadSession, restorableTab, saveSession, type ProjectSession } from './project-session';
 import { renderReadmePage, type ReadmePage } from './readme-page';
 import { setUpRepair } from './repair';
 import './index.css';
@@ -3300,6 +3300,7 @@ const openSelectedProject = async (selected: GlistProjectInfo): Promise<void> =>
   // The project left is kept as it was; the new one opens as it was left.
   saveSessionNow();
   restoringSession = true;
+  if (!isLinux) followSpelling(selected.root);
   const session = loadSession(selected.root);
   disposeOpenFiles(); activeProject = selected;
   selectedEntry = null;

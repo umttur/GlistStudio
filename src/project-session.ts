@@ -38,3 +38,19 @@ export const loadSession = (root: string): ProjectSession | null => {
 export const saveSession = (root: string, session: ProjectSession): void => {
   try { window.localStorage.setItem(storageKey(root), JSON.stringify(session)); } catch { /* Storage may be unavailable or full. */ }
 };
+
+// What was remembered of a project (its tabs, breakpoints, arguments and the
+// like, each under a name ending in its folder) while it was opened with its
+// folder in another case, before projects opened as the disk spells them
+// (studio-places.ts). Not on Linux, where that is another folder.
+export const followSpelling = (root: string, storage: Storage = window.localStorage): void => {
+  const inJson = (folder: string): string => JSON.stringify(folder).slice(1, -1);
+  try {
+    for (const key of Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? '')) {
+      const [, start, folder] = /^(glist-studio-[a-z-]+:)(.+)$/.exec(key) ?? [];
+      if (!folder || folder === root || folder.toLowerCase() !== root.toLowerCase()) continue;
+      if (storage.getItem(start + root) === null) storage.setItem(start + root, (storage.getItem(key) ?? '').split(inJson(folder)).join(inJson(root)));
+      storage.removeItem(key);
+    }
+  } catch { /* Storage may be unavailable or full. */ }
+};
