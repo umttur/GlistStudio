@@ -3866,7 +3866,11 @@ const exportProject = async (...request: ExportRequest): Promise<void> => {
     showPanel('output');
     const run = outputHistory.begin('export');
     buildLog = '';
-    const result = await window.glistAPI.exportProject(...request);
+    let result = await window.glistAPI.exportProject(...request);
+    if (result.missingMacLibraries) {
+      const got = await withDownload('mac-libraries', t('macLibrariesDownloading'), () => window.glistAPI.installMacLibraries());
+      result = got.success ? await window.glistAPI.exportProject(...request) : got;
+    }
     void reloadOpenFiles();
     appendOutput(result.message, result.success ? 'success' : 'error', run);
     outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
@@ -3879,7 +3883,10 @@ const exportProject = async (...request: ExportRequest): Promise<void> => {
     } else if (result.missingXcode) {
       notify({ text: result.message, kind: 'error', actions: [{ label: t('getXcode'), run: () => { window.open('https://developer.apple.com/xcode/', '_blank'); } }] });
     } else if (result.unbuilt) noticeBuildFailed(result);
-    else notify({ text: result.message, kind: 'error', actions: [{ label: t('showOutput'), run: () => showPanel('output') }, ...inXcode] });
+    else {
+      const likeThisMac = result.likeThisMac ? [{ label: t('exportLikeThisMac'), run: () => { void exportDialog.show({ target: 'desktop', universal: false }); } }] : [];
+      notify({ text: result.message, kind: 'error', actions: [...likeThisMac, { label: t('showOutput'), run: () => showPanel('output') }, ...inXcode] });
+    }
   });
 };
 const exportDialog = setUpExport(() => activeProject?.root ?? '', (...request) => { void exportProject(...request); }, showExported);

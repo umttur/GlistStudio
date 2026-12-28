@@ -18,7 +18,7 @@ const run = promisify(execFile);
 const root = mkdtempSync(path.join(tmpdir(), 'glist-ios-'));
 const at = (...parts) => path.join(root, ...parts);
 const write = (file, content) => { mkdirSync(path.dirname(at(file)), { recursive: true }); writeFileSync(at(file), content); return at(file); };
-const defaults = { name: 'App', id: 'com.example.app', version: '1.0', build: 1, console: false, orientation: 'landscape', fullscreen: true, permissions: ['internet'], reason: '' };
+const defaults = { name: 'App', id: 'com.example.app', version: '1.0', build: 1, console: false, universal: true, orientation: 'landscape', fullscreen: true, permissions: ['internet'], reason: '' };
 
 // A PNG of one color, without transparency.
 const picture = (size) => {
@@ -83,7 +83,7 @@ try {
   // ---- The commands
   const place = { projectRoot: at('Game'), plugins: at('plugins'), folder: at('Game', '_build', 'iOS') };
   const has = (args, ...parts) => parts.forEach((each) => assert.ok(args.includes(each), `${each} in ${args.join(' ')}`));
-  has(configureIos(app, place, 'arm64'), '--fresh', '-DPLATFORM=SIMULATORARM64', '-DGLIST_IOS_PRODUCT_NAME=SarkiOyun', '-DGLIST_IOS_DEVELOPMENT_TEAM=none', '-DGLIST_STUDIO_TEAM=', '-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local');
+  has(configureIos(app, place, 'arm64'), '--fresh', '-DPLATFORM=SIMULATORARM64', '-DGLIST_IOS_PRODUCT_NAME=SarkiOyun', '-DGLIST_IOS_DEVELOPMENT_TEAM=none', '-DGLIST_STUDIO_TEAM=', '-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/opt/local;/usr/local');
   has(configureIos(app, place, 'x64'), '-DPLATFORM=SIMULATOR64');
   has(configureIos({ ...app, apple: { for: 'store', team: 'A1B2C3D4E5' } }, place, 'x64'), '-DPLATFORM=OS64', '-DGLIST_STUDIO_TEAM=A1B2C3D4E5', at('Game', '_build', 'iOS', 'Device'));
   const made = { project: at('P.xcodeproj'), scheme: 'Game' };

@@ -21,7 +21,7 @@ export interface ExportedPage {
   };
   error?: string;
 }
-export interface ExportChoice { iosFor?: GlistAppleExport['for']; signing?: 'test' | 'own' }
+export interface ExportChoice { iosFor?: GlistAppleExport['for']; signing?: 'test' | 'own'; universal?: boolean }
 
 type Word = Parameters<typeof t>[0];
 interface Step { title: Word; text: Word[]; action?: { label: Word; run: () => void; primary?: boolean; outside?: boolean }; phone?: boolean }
@@ -140,7 +140,7 @@ export const renderExportedPage = (target: HTMLElement, page: ExportedPage): { d
   const about = element('p', 'share-hint', say('afterVersion'));
   view.append(
     element('h1', '', say(made.kind === 'simulator' && made.simulator ? 'afterSimulatorOn' : titles[made.kind])), about, files,
-    element('p', '', say(made.kind === 'desktop' ? systems[made.system] : limits[made.kind])),
+    element('p', '', say(made.kind !== 'desktop' ? limits[made.kind] : made.universal ? 'afterEveryMac' : systems[made.system])),
     // Stores refuse the ID a new project starts with, which nobody can change once an app is out.
     ...((made.kind === 'store' || made.kind === 'android-own') && /^com\.example\./i.test(made.id) ? [element('p', 'exported-warning', say('afterExampleId'))] : []),
     element('h2', 'exported-next', t('afterWhatNow')), steps,

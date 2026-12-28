@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { exportPlace, markupText, writeFiles, type ExportedApp } from './app-export';
 import type { IconSizes } from './app-icon';
 import { fileNameOf, plainFileName } from './export-settings';
+import { installedPrefixes } from './mac-libraries';
 import { newest } from './native-libraries';
 
 // Run > Export for iOS, on a Mac: an Xcode project made in _build/iOS by CMake,
@@ -281,15 +282,15 @@ export const writeIosFiles = (app: IosApp, place: IosPlace): Promise<void> => wr
 const productName = (settings: GlistExportSettings): string => plainFileName(settings.name, 'App').replace(/[^A-Za-z0-9]/g, '') || 'App';
 
 // Afresh each time, since a kept configuration names the Xcode it was made with.
-// Homebrew's libraries are the Mac's own, which gipIOS takes for iOS' when it
-// looks for MoltenVK.
+// Homebrew's and MacPorts' libraries are the Mac's own, which gipIOS takes for
+// iOS' when it looks for MoltenVK.
 export const configureIos = ({ settings, apple }: IosApp, place: IosPlace, arch = process.arch): string[] => [
   '--fresh', '-S', place.projectRoot, '-B', iosBuildFolder(place, apple.for), '-G', 'Xcode',
   `-DCMAKE_TOOLCHAIN_FILE=${path.join(place.plugins, iosPlugin, 'cmake', 'ios.toolchain.cmake')}`,
   `-DPLATFORM=${apple.for !== 'simulator' ? 'OS64' : arch === 'arm64' ? 'SIMULATORARM64' : 'SIMULATOR64'}`,
   `-DDEPLOYMENT_TARGET=${oldestIos}`,
   `-DCMAKE_PROJECT_INCLUDE=${path.join(filesFolder(place), 'glist-studio-ios.cmake')}`,
-  '-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local',
+  `-DCMAKE_IGNORE_PREFIX_PATH=${installedPrefixes.join(';')}`,
   // Glist's template stops without a team, which a simulator does not need.
   `-DGLIST_IOS_DEVELOPMENT_TEAM=${apple.team || 'none'}`, `-DGLIST_STUDIO_TEAM=${apple.team}`,
   `-DGLIST_IOS_PRODUCT_BUNDLE_IDENTIFIER=${settings.id}`,

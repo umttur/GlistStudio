@@ -97,6 +97,14 @@ set_property(GLOBAL PROPERTY GLIST_STUDIO_EXPORT ON)
 if(CMAKE_VERSION VERSION_LESS 3.19)
 	message(FATAL_ERROR "Glist Studio exports with CMake 3.19 or newer. This is \${CMAKE_VERSION}.")
 endif()
+# For every Mac, with libraries of its own: the project's template has set these
+# for the ones this Mac has installed, and its processor.
+if(GLIST_STUDIO_MAC_LIBRARIES)
+	set(SYS_PATH "\${GLIST_STUDIO_MAC_LIBRARIES}")
+	set(BREW_PATH "\${SYS_PATH}/opt")
+	set(SYS_INC_PATH "\${SYS_PATH}/include")
+	set(GLIST_CXX_FLAGS_RELEASE)
+endif()
 ${cache ? `include([==[${cache}]==])\n` : ''}if(WIN32)
 	find_program(GLIST_STUDIO_WINDRES NAMES windres llvm-windres)
 	if(GLIST_STUDIO_WINDRES)
@@ -196,6 +204,10 @@ export const exportConfigureArgs = async (buildDirectory: string, settings: Glis
 export class MissingLibraries extends Error {
   constructor(readonly names: string[]) { super(names.join(', ')); }
 }
+// Those of an app for every Mac that are for one processor only.
+export class OneProcessorOnly extends Error {
+  constructor(readonly names: string[]) { super(names.join(', ')); }
+}
 
 export interface AppToExport {
   settings: GlistExportSettings;
@@ -207,6 +219,8 @@ export interface AppToExport {
   // Windows: where Glist's tools and the plugins keep DLLs, in the order they are searched.
   toolFolders: string[];
   pluginFolders: string[];
+  // macOS: for Intel and Apple silicon, as it was built (mac-libraries.ts).
+  universal: boolean;
   // The project's _export folder.
   output: string;
 }
@@ -409,11 +423,16 @@ ${values.map(([key, value]) => `\t<key>${key}</key>\n\t<string>${markupText(valu
 `;
 };
 
-// The driver the Vulkan loader needs, which nothing links: Homebrew's MoltenVK, beside the loader.
+// The driver the Vulkan loader needs, which nothing links: MoltenVK, beside the
+// loader, or in a folder of its own beside the loader's, as Homebrew has it.
 const moltenVk = (loader: MacLibrary): string | null => {
-  const prefix = /^(.*)\/(?:Cellar|opt)\//.exec(loader.source)?.[1];
-  const driver = prefix ? path.join(prefix, 'opt', 'molten-vk', 'lib', 'libMoltenVK.dylib') : '';
-  return driver && existsSync(driver) ? driver : null;
+  const prefix = /^(.*)\/(?:Cellar|opt)\/vulkan-loader\//.exec(loader.source)?.[1];
+  const places = [path.dirname(loader.source), ...(prefix ? [path.join(prefix, 'opt', 'molten-vk', 'lib')] : [])];
+  return places.map((folder) => path.join(folder, 'libMoltenVK.dylib')).find((driver) => existsSync(driver)) ?? null;
+};
+const isForEveryMac = async (file: string): Promise<boolean> => {
+  const processors = (await run('lipo', ['-archs', file])).stdout.trim().split(/\s+/);
+  return processors.includes('arm64') && processors.includes('x86_64');
 };
 
 // The program in an .app has the name it was built with: codesign cannot check
@@ -426,6 +445,11 @@ const packMac = async (app: AppToExport, bundle: string, called: string): Promis
   const [programs, resources, libraryFolder] = plain ? [bundle, bundle, path.join(bundle, 'lib')]
     : [path.join(bundle, 'Contents', 'MacOS'), path.join(bundle, 'Contents', 'Resources'), path.join(bundle, 'Contents', 'Frameworks')];
   const found = await macLibraries(app.program, await libraryFolders(app.buildDirectory));
+  if (app.universal) {
+    const files = [app.program, ...found.libraries.map((library) => library.source)];
+    const both = await Promise.all(files.map(isForEveryMac));
+    if (both.includes(false)) throw new OneProcessorOnly(files.filter((_, index) => !both[index]).map((file) => path.basename(file)));
+  }
   await Promise.all([programs, resources, libraryFolder].map((folder) => fs.mkdir(folder, { recursive: true })));
   const change = async (file: string, source: string, facts: MachFacts, more: string[]): Promise<void> => {
     await fs.chmod(file, 0o755);
