@@ -5,7 +5,7 @@ import { ofBytes, steadily, type TellProgress } from './download-progress';
 import { log } from './log';
 import { studioHome } from './studio';
 import {
-  appImagesLeftBeside, assetFor, download, heldBack, installMacApp, isNewer, keptAppImage, newerRelease, releaseAt, releases, replaceAppImage,
+  appImagesLeftBeside, assetFor, download, heldBack, installMacApp, isNewer, keptAppImage, newerRelease, releaseOf, releases, replaceAppImage,
   rollBackSquirrel, rollbackChoices as choicesFrom, runWindowsSetup, squirrelPrefers, squirrelVersion, stagedAppImage, stageKeptMacApp, stageMacApp, type Release, type ReleaseAsset,
 } from './update-release';
 
@@ -242,7 +242,7 @@ export const rollBack = async (version?: unknown): Promise<GlistUpdateState> => 
   publish({ state: 'downloading', version: choice.version, rollback: true });
   try {
     const release = listed.find((each) => each.version === choice.version)
-      ?? await releaseAt(source, `v${choice.version}`).catch((): null => null);
+      ?? await releaseOf(source, choice.version).catch((): null => null);
     staged = await stage(choice.version, place, true, release);
     await prune([choice.version, app.getVersion()]);
     return publish({ state: 'ready', version: choice.version, rollback: true });
