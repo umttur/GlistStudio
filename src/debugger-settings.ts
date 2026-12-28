@@ -1,3 +1,4 @@
+import { withDownload } from './download-notice';
 import { notify } from './notifications';
 import { t } from './localization';
 
@@ -34,12 +35,12 @@ export const installGdb = async (again = false): Promise<boolean> => {
   installing = true;
   const install = button();
   if (install) install.disabled = true;
-  const stop = window.glistAPI.onDebuggerInstall((text) => {
-    const percent = /(\d+)%/.exec(text)?.[1];
+  const stop = window.glistAPI.onDownload(({ id, part = 1 }) => {
     const line = state();
-    if (percent && line) line.textContent = t('installingDebugger').replace('{percent}', percent);
+    if (id === 'debugger' && line) line.textContent = t('installingDebugger').replace('{percent}', String(Math.floor(part * 100)));
   });
-  const result = await window.glistAPI.installDebugger(again).catch((error: Error) => ({ success: false, message: error.message }));
+  const result = await withDownload('debugger', t('progressInstalling').replace('{name}', 'GDB'), () => window.glistAPI.installDebugger(again))
+    .catch((error: Error) => ({ success: false, message: error.message }));
   stop();
   installing = false;
   if (install) install.disabled = false;

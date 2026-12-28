@@ -163,7 +163,7 @@ try {
   const holding = [...everyFile(workspace), ...everyFile(home), commands].filter((file) => readFileSync(file).includes(token));
   assert.deepEqual(holding, [], 'no file or argument has it');
   assert.equal(consoleLines.join('\n').includes(token), false);
-  if (process.platform !== 'win32') assert.match(readFileSync(commands, 'utf8'), /clone --quiet http:\/\/127\.0\.0\.1:\d+\/ada\/gipdtx\.git/);
+  if (process.platform !== 'win32') assert.match(readFileSync(commands, 'utf8'), /clone --progress http:\/\/127\.0\.0\.1:\d+\/ada\/gipdtx\.git/);
   assert.equal(gitlab.requests.join('\n').includes(token), false, 'nor any address');
 
   // Expired: it is said, with the installed plugin still known by its remote; a new token replaces the old one.

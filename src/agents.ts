@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, promises as fs, readdirSync, type Dirent } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { ofBytes, type TellProgress } from './download-progress';
 
 // Coding agents the Agent tab runs: command-line programs with their own
 // terminal interface. Each is looked for in Glist Studio's folder (installed
@@ -188,7 +189,7 @@ const run = (file: string, args: string[], options: { cwd?: string; env?: NodeJS
 export interface AgentProgressWords { downloading: string; installing: string }
 const englishProgress: AgentProgressWords = { downloading: 'Downloading {name}', installing: 'Installing {name}' };
 
-const installRuntime = async (home: string, report: (text: string) => void, words: AgentProgressWords): Promise<void> => {
+const installRuntime = async (home: string, report: (text: string) => void, words: AgentProgressWords, progress: TellProgress): Promise<void> => {
   if (existsSync(runtimeNode(home)) && existsSync(runtimeNpm(home))) return;
   const release = 'https://nodejs.org/dist/latest-v24.x/';
   const platform = windows ? 'win' : process.platform;
@@ -214,6 +215,7 @@ const installRuntime = async (home: string, report: (text: string) => void, word
   for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
     hash.update(chunk);
     received += chunk.length;
+    progress(ofBytes(received, total, file));
     if (!output.write(chunk)) await new Promise<void>((resolve) => output.once('drain', () => resolve()));
     if (total && received / total >= reported + 0.25) {
       reported = Math.floor((received / total) * 4) / 4;
@@ -227,6 +229,7 @@ const installRuntime = async (home: string, report: (text: string) => void, word
   }
   // Windows 10 and later have bsdtar, which unpacks zip files too.
   const tar = windows ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  progress({ name: file, unpacking: true });
   await run(tar, ['-xf', archive, '-C', runtimeRoot], {}, report);
   await fs.rm(runtimeDirectory(home), { recursive: true, force: true });
   await fs.rename(path.join(runtimeRoot, file.replace(/\.(zip|tar\.gz)$/, '')), runtimeDirectory(home));
@@ -246,14 +249,16 @@ const restoreSpawnHelpers = async (directory: string): Promise<void> => {
 // Installs an agent from npm into Glist Studio's folder, with a Node.js of its
 // own. Nothing is written outside that folder: npm's cache is kept there too.
 export const installAgent = async (
-  id: AgentId, places: AgentPlaces, report: (text: string) => void, words: AgentProgressWords = englishProgress,
+  id: AgentId, places: AgentPlaces, report: (text: string) => void, words: AgentProgressWords = englishProgress, progress: TellProgress = () => undefined,
 ): Promise<void> => {
   const agent = agentDefinitions.find((candidate) => candidate.id === id);
   if (!agent?.npmPackage) throw new Error(`${agent?.name ?? id} cannot be installed from here`);
-  await installRuntime(places.home, report, words);
+  await installRuntime(places.home, report, words, progress);
   const directory = agentsDirectory(places.home);
   await fs.mkdir(directory, { recursive: true });
   report(`${words.installing.replace('{name}', agent.npmPackage)}\n`);
+  // npm does not tell how far it is.
+  progress({ name: agent.npmPackage });
   await run(runtimeNode(places.home), [
     runtimeNpm(places.home), 'install', '--prefix', directory, '--no-audit', '--no-fund', '--loglevel=error', `${agent.npmPackage}@latest`,
   ], {

@@ -1,3 +1,4 @@
+import { withDownload } from './download-notice';
 import { notify } from './notifications';
 import { t } from './localization';
 import { isPreview, versionName } from './versions';
@@ -19,6 +20,8 @@ let supported = false;
 // Set by Check for Updates, so that "up to date" and failures are said too.
 let asked = false;
 const told = new Set<string>();
+// Ends the notice of the version being downloaded, whoever asked for it.
+let downloaded: (() => void) | null = null;
 
 const automatic = (): boolean => {
   try { return window.localStorage.getItem(storageKey) !== 'off'; } catch { return true; }
@@ -125,13 +128,21 @@ const describe = (update: GlistUpdateState): void => {
     return true;
   };
   showHold(update);
+  const downloading = downloaded !== null;
+  if (update.state === 'downloading') {
+    if (!downloaded) {
+      const ended = new Promise<void>((resolve) => { downloaded = resolve; });
+      void withDownload('update', t(update.rollback ? 'rollbackDownloading' : 'updateDownloading').replace('{version}', version), () => ended);
+    }
+    return;
+  }
+  downloaded?.();
+  downloaded = null;
   if (update.state === 'ready' && once(`ready ${version}`)) {
     notify({
       text: t(update.rollback ? 'rollbackReady' : 'updateReady').replace('{version}', version),
       actions: [{ label: t(update.rollback ? 'restartToRollBack' : 'restartToUpdate'), run: () => { void window.glistAPI.installUpdate(); } }],
     });
-  } else if (update.state === 'downloading' && update.rollback && once(`rollback ${version}`)) {
-    notify({ text: t('rollbackDownloading').replace('{version}', version) });
   } else if (update.state === 'available' && once(`available ${version}`)) {
     notify({
       text: t('updateAvailable').replace('{version}', version),
@@ -139,12 +150,10 @@ const describe = (update: GlistUpdateState): void => {
     });
   } else if (asked && update.state === 'up-to-date') {
     notify({ text: t('upToDate'), kind: 'success' });
-  } else if (asked && update.state === 'downloading') {
-    notify({ text: t('updateDownloading').replace('{version}', version) });
-  } else if (asked && update.state === 'failed') {
-    notify({ text: t('updateFailed'), detail: update.message, kind: 'error' });
+  } else if ((asked || downloading) && update.state === 'failed') {
+    notify({ text: t(downloading ? 'updateDownloadFailed' : 'updateFailed'), detail: update.message, kind: 'error' });
   }
-  if (update.state !== 'checking' && update.state !== 'downloading') asked = false;
+  if (update.state !== 'checking') asked = false;
 };
 
 export const canUpdate = (): boolean => supported;
@@ -168,6 +177,8 @@ export const setUpUpdates = async (): Promise<void> => {
   if (section) section.hidden = !supported;
   if (!supported) return;
   followPreview(current.current ?? '');
+  // Begun in another window, before this one.
+  if (current.state === 'downloading') describe(current);
   if (version) version.textContent = `Glist Studio ${shown(current.current ?? '')}`;
   showHold(current);
   setUpRollback();
