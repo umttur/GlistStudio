@@ -45,9 +45,11 @@ import { readIconSizes, type IconSizes } from './app-icon';
 import {
   androidBuildsHere, androidPlugin, createKey, findAndroidSdk, findJdk, gradleCommand, gradleOutput, gradleProblem, keyProblem, packAndroid, writeAndroidProject, type Computer,
 } from './android-export';
+import { findAdb, installOnPhones, letPhonesGo, PhoneError } from './android-phone';
+import { keepExported, readExported, tooLargeForSites } from './exported';
 import {
-  buildIos, clearIos, configureIos, exportIpa, findSimulator, findXcode, iosBuildFolder, iosPlugin, madeProject, needsReason, openXcode, packIos, startInSimulator, teamPattern,
-  writeIosFiles, xcodeOutput, xcodeProblem, xcodeTool,
+  archiveFolder, buildIos, clearIos, configureIos, exportIpa, findSimulator, findXcode, iosBuildFolder, iosPlugin, madeProject, needsReason, openXcode, packIos, startInSimulator, teamPattern,
+  writeIosFiles, xcodeOutput, xcodeProblem, xcodeTool, type IosPlace,
 } from './ios-export';
 import { appIconPath, exportSettings, readExportSettings, saveExportSettings, settingsProblem } from './export-settings';
 import { createRepairChecks } from './repair-checks';
@@ -1325,12 +1327,11 @@ export const stopShare = (): void => {
 let exportIcons: IconSizes = new Map();
 
 const exportProblems = { name: 'exportBadName', id: 'exportBadId', version: 'exportBadVersion', build: 'exportBadBuild', permissions: 'exportBadPermission' } as const;
-const exportFacts = { Windows: 'exportedWindows', macOS: 'exportedMac', Linux: 'exportedLinux' } as const;
 
 const exportState = async (): Promise<GlistExportState> => {
   const projectRoot = requireProjectRoot();
   const icon = path.join(projectRoot, appIconPath);
-  return { settings: await readExportSettings(projectRoot), system: desktopSystem(), icon: existsSync(icon) ? icon : null };
+  return { settings: await readExportSettings(projectRoot), system: desktopSystem(), icon: existsSync(icon) ? icon : null, ...await readExported(projectRoot) };
 };
 
 // The icon is the app's own, which its window has too; a new one takes its place.
@@ -1371,15 +1372,21 @@ const asBuild = async (label: string, work: (stopped: () => boolean) => Promise<
   }
 };
 
-const exportedAs = (projectRoot: string, exported: ExportedApp, words: Array<keyof Words['studio']>): GlistExportResult => {
-  const values: Record<string, string> = {
-    app: path.relative(projectRoot, exported.app), archive: exported.archive ? path.basename(exported.archive) : '', minimum: exported.minimum,
-    processor: process.arch === 'arm64' ? (process.platform === 'darwin' ? 'Apple silicon' : 'ARM64') : process.platform === 'darwin' ? 'Intel' : 'x86-64',
+// Said where, in a line; what to do with it is the window's to say, in a tab of
+// its own (exported-page.ts), again later too.
+const exportedAs = async (
+  projectRoot: string, exported: ExportedApp, { name, id, version, build }: GlistExportSettings, word: keyof Words['studio'],
+  made: Pick<GlistExported, 'kind' | 'simulator' | 'key' | 'large'>,
+): Promise<GlistExportResult> => {
+  const files = [exported.app, ...(exported.archive ? [exported.archive] : [])].map((file) => path.relative(projectRoot, file));
+  const whole: GlistExported = {
+    name, id, version, build, files, system: desktopSystem(), minimum: exported.minimum,
+    processor: process.arch === 'arm64' ? (process.platform === 'darwin' ? 'Apple silicon' : 'ARM64') : process.platform === 'darwin' ? 'Intel' : 'x86-64', ...made,
   };
-  return {
-    success: true, folder: exported.archive ?? exported.app,
-    message: words.map((word) => msg(word)).join(' ').replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole),
-  };
+  // Without the record, all that is lost is the way back to it.
+  await keepExported(projectRoot, whole).catch((error) => log('warn', `export not kept: ${error instanceof Error ? error.message : String(error)}`));
+  const values: Record<string, string> = { app: files[0], archive: path.basename(files[1] ?? ''), simulator: made.simulator ?? '' };
+  return { success: true, made: whole, message: msg(word).replace(/\{(\w+)\}/g, (all, value: string) => values[value] ?? all) };
 };
 
 const exportDesktopOrWeb = async (projectRoot: string, web: boolean, settings: GlistExportSettings): Promise<GlistExportResult> => {
@@ -1405,7 +1412,8 @@ const exportDesktopOrWeb = async (projectRoot: string, web: boolean, settings: G
     if (exported.libraries.length > 0) {
       sendToRenderer('build:output', `\n${msg('exportLibraries').replace('{names}', () => exported.libraries.sort((a, b) => a.localeCompare(b)).join(', '))}\n`);
     }
-    return exportedAs(projectRoot, exported, [exported.archive ? 'exported' : 'exportedNoArchive', web ? 'exportedWeb' : exportFacts[desktopSystem()]]);
+    return exportedAs(projectRoot, exported, settings, exported.archive ? 'exported' : 'exportedNoArchive', web
+      ? { kind: 'web', large: await tooLargeForSites(exported.app) } : { kind: 'desktop' });
   });
 };
 
@@ -1468,9 +1476,7 @@ const exportAndroid = async (projectRoot: string, settings: GlistExportSettings,
         : { success: false, unbuilt: true, message: `${msg('exportCancelled')}: ${msg('buildFailed')}: ${code}.` };
     }
     const exported = await packAndroid(settings, folder, path.join(projectRoot, exportFolderName), Boolean(key));
-    return exportedAs(projectRoot, exported, [
-      key ? 'exportedAndroid' : 'exportedAndroidTest', ...(key && /^com\.example\./i.test(settings.id) ? ['exportedExampleId' as const] : []),
-    ]);
+    return exportedAs(projectRoot, exported, settings, key ? 'exportedAndroid' : 'exportedFile', key ? { kind: 'android-own', key: key.file } : { kind: 'android-test' });
   });
 };
 
@@ -1493,11 +1499,10 @@ const exportIos = async (projectRoot: string, settings: GlistExportSettings, app
   const toolchain = resolveToolchain(projectRoot);
   const developer = await findXcode(processEnvironment(toolchain));
   if (!developer) return { success: false, message: msg('iosNoXcode'), missingXcode: true };
-  const plugins = pluginsBeside(projectRoot);
-  if (!existsSync(path.join(plugins, iosPlugin, 'CMakeLists.txt'))) return { success: false, message: msg('iosNoPlugin'), missingPlugin: iosPlugin };
+  const place = iosPlace(projectRoot);
+  if (!existsSync(path.join(place.plugins, iosPlugin, 'CMakeLists.txt'))) return { success: false, message: msg('iosNoPlugin'), missingPlugin: iosPlugin };
 
   const app = { settings, icons: exportIcons, apple };
-  const place = { projectRoot, plugins, folder: path.join(projectRoot, '_build', 'iOS') };
   return asBuild(msg('configuring'), async (stopped) => {
     const withXcode = { ...toolchain, environment: { ...toolchain.environment, DEVELOPER_DIR: developer } };
     const stoppedResult = { success: false, message: msg('stopped') };
@@ -1547,11 +1552,7 @@ const exportIos = async (projectRoot: string, settings: GlistExportSettings, app
     }
 
     const exported = await packIos(app, place, path.join(projectRoot, exportFolderName));
-    if (apple.for !== 'simulator') {
-      return { ...exportedAs(projectRoot, exported, [
-        apple.for === 'store' ? 'exportedStore' : 'exportedDevices', ...(apple.for === 'store' && /^com\.example\./i.test(settings.id) ? ['exportedExampleId' as const] : []),
-      ]), xcode: true };
-    }
+    if (apple.for !== 'simulator') return exportedAs(projectRoot, exported, settings, 'exportedFile', { kind: apple.for });
     sendToRenderer('build:status', { running: true, label: msg('iosStarting') });
     const simulator = await findSimulator(developer).catch((): null => null);
     let started = simulator !== null;
@@ -1561,16 +1562,53 @@ const exportIos = async (projectRoot: string, settings: GlistExportSettings, app
         if (stopped()) return stoppedResult;
       }
     }
-    const result = exportedAs(projectRoot, exported, [started ? 'exportedSimulator' : 'exportedNoSimulator']);
-    return { ...result, message: result.message.replace('{name}', () => simulator?.name ?? ''), xcode: true };
+    return exportedAs(projectRoot, exported, settings, started ? 'exportedSimulator' : 'exportedNoSimulator', {
+      kind: 'simulator', ...(started && simulator ? { simulator: simulator.name } : {}),
+    });
   });
 };
 
-const openInXcode = async (): Promise<void> => {
-  const developer = await findXcode(processEnvironment(resolveToolchain(requireProjectRoot())));
-  if (!developer || !xcodeProject || !existsSync(xcodeProject)) throw new Error(msg('iosNoProject'));
-  await openXcode(developer, xcodeProject);
+const iosPlace = (projectRoot: string): IosPlace => ({ projectRoot, plugins: pluginsBeside(projectRoot), folder: path.join(projectRoot, '_build', 'iOS') });
+const openWithXcode = async (projectRoot: string, file: string | null, missing: 'iosNoProject' | 'iosNoArchive'): Promise<void> => {
+  const developer = await findXcode(processEnvironment(resolveToolchain(projectRoot)));
+  if (!developer) throw new Error(msg('iosNoXcode'));
+  if (!file || !existsSync(file)) throw new Error(msg(missing));
+  await openXcode(developer, file);
 };
+// The project of the last export, which may have failed, or of one before the studio started.
+const openInXcode = async (): Promise<void> => {
+  const projectRoot = requireProjectRoot();
+  const { last } = await readExported(projectRoot);
+  const purpose = last?.kind === 'simulator' || last?.kind === 'devices' || last?.kind === 'store' ? last.kind : null;
+  const kept = xcodeProject || !purpose ? xcodeProject : await madeProject(iosPlace(projectRoot), purpose).then(({ project }) => project, (): null => null);
+  await openWithXcode(projectRoot, kept, 'iosNoProject');
+};
+const openArchive = async (): Promise<void> => {
+  const projectRoot = requireProjectRoot();
+  await openWithXcode(projectRoot, archiveFolder(iosPlace(projectRoot)), 'iosNoArchive');
+};
+
+const phoneProblems = {
+  none: 'phoneNone', unauthorized: 'phoneUnauthorized', offline: 'phoneOffline', otherKey: 'phoneOtherKey', newer: 'phoneNewer', old: 'phoneOld',
+  refused: 'phoneRefused', space: 'phoneSpace', other: 'phoneFailed',
+} as const;
+const installOnPhone = async (): Promise<ProcessResult> => {
+  const projectRoot = requireProjectRoot();
+  const { last } = await readExported(projectRoot);
+  const apk = last?.files.find((file) => file.endsWith('.apk'));
+  if (!last || !apk) return { success: false, message: msg('phoneNoApp') };
+  const sdk = findAndroidSdk(androidComputer(projectRoot));
+  const adb = sdk ? findAdb(sdk) : null;
+  if (!adb) return { success: false, message: msg(sdk ? 'phoneNoAdb' : 'androidNoSdk') };
+  try {
+    const phones = await installOnPhones(adb, path.join(projectRoot, apk), last.id);
+    return { success: true, message: msg('phoneInstalled').replace('{phones}', () => phones.join(', ')) };
+  } catch (error) {
+    if (!(error instanceof PhoneError)) throw error;
+    return { success: false, message: msg(phoneProblems[error.kind]).replace('{minimum}', () => last.minimum).replace('{error}', () => error.message) };
+  }
+};
+export { letPhonesGo };
 
 const exportProject = async (target: unknown, icons: unknown, phone?: unknown): Promise<GlistExportResult> => {
   const projectRoot = requireProjectRoot();
@@ -2570,6 +2608,8 @@ export const studio: Handlers = {
   exportProject,
   createSigningKey,
   openInXcode,
+  openArchive,
+  installOnPhone,
   setAgentTools,
   setEditorContext,
   listTargets,

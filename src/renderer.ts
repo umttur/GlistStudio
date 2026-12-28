@@ -86,6 +86,7 @@ import { renderMediaPage, type MediaPage } from './media-page';
 import { mediaType } from './media';
 import { followSpelling, loadSession, restorableTab, saveSession, type ProjectSession } from './project-session';
 import { renderReadmePage, type ReadmePage } from './readme-page';
+import { renderExportedPage, type ExportedPage } from './exported-page';
 import { renderSharePage, type SharePage } from './share-page';
 import { createWebAppPage, renderWebAppPage, type WebAppPage } from './web-app-page';
 import { setUpRepair } from './repair';
@@ -224,15 +225,25 @@ interface ShareTab {
 }
 const shareKey = 'web:share';
 
+// What the last export made and what to do with it, one tab at most.
+interface ExportedTab {
+  kind: 'exported';
+  path: string;
+  name: string;
+  page: ExportedPage;
+  version: number;
+}
+const exportedKey = 'web:exported';
+
 // Tabs drawn in a side's page rather than in its editor; those of a file
 // follow it when it is renamed and close when it is deleted.
 type FilePageTab = ImageTab | ModelTab | DatabaseTab | MediaTab | GuiTab;
-type PageTab = ReadmeTab | WebAppTab | ShareTab | FilePageTab | DatabaseDiffTab;
+type PageTab = ReadmeTab | WebAppTab | ShareTab | ExportedTab | FilePageTab | DatabaseDiffTab;
 
 type EditorTab = OpenFile | DiffTab | PageTab;
 const isFilePageTab = (tab: EditorTab): tab is FilePageTab => tab.kind === 'image' || tab.kind === 'model' || tab.kind === 'database'
   || tab.kind === 'media' || tab.kind === 'gui';
-const isPageTab = (tab: EditorTab): tab is PageTab => tab.kind === 'readme' || tab.kind === 'web' || tab.kind === 'share' || tab.kind === 'database-diff' || isFilePageTab(tab);
+const isPageTab = (tab: EditorTab): tab is PageTab => tab.kind === 'readme' || tab.kind === 'web' || tab.kind === 'share' || tab.kind === 'exported' || tab.kind === 'database-diff' || isFilePageTab(tab);
 
 // Shown regardless after a moment, should setting up stop short of the end.
 window.setTimeout(() => document.documentElement.classList.add('ready'), 4000);
@@ -944,17 +955,20 @@ const showPageTab = (view: GroupView, tab?: PageTab): void => {
     view.pageShown = undefined;
   }
   if (!tab || (view.pageShown?.key === tab.path && view.pageShown.version === tab.version)) return;
+  const again = view.pageShown?.key === tab.path;
   view.pageShown?.render.dispose();
   const render = tab.kind === 'readme' ? renderReadmePage(view.page, tab.page)
     : tab.kind === 'web' ? renderWebAppPage(view.page, tab.page)
     : tab.kind === 'share' ? renderSharePage(view.page, tab.page)
+    : tab.kind === 'exported' ? renderExportedPage(view.page, tab.page)
     : tab.kind === 'model' ? renderModelPage(view.page, tab.page)
       : tab.kind === 'database' ? renderDatabasePage(view.page, tab.page)
         : tab.kind === 'media' ? renderMediaPage(view.page, tab.page)
           : tab.kind === 'gui' ? renderGuiDesigner(view.page, tab.page)
           : tab.kind === 'database-diff' ? renderDatabaseDiffPage(view.page, tab.page) : renderImagePage(view.page, tab.page);
   view.pageShown = { key: tab.path, version: tab.version, render };
-  view.page.scrollTop = 0;
+  // Drawn again as something in it changed, it stays where it was read.
+  if (!again) view.page.scrollTop = 0;
 };
 
 // Shows each side's tab in front: a file in the side's editor, where it was
@@ -1115,6 +1129,7 @@ const tabElement = (file: EditorTab, group: number): HTMLButtonElement => {
   else if (file.kind === 'readme') tab.title = `${file.name} README`;
   else if (file.kind === 'web') tab.title = file.page.url;
   else if (file.kind === 'share') tab.title = file.page.state.url ?? file.name;
+  else if (file.kind === 'exported') tab.title = file.name;
   else if (isFilePageTab(file)) tab.title = file.path;
   else tab.title = file.readOnly ? `${file.path} (${t('readOnly')})` : file.path;
   if (layout.isTransient(file.path, group)) tab.title += `\n${t('transientTab')}`;
@@ -1131,7 +1146,7 @@ const tabElement = (file: EditorTab, group: number): HTMLButtonElement => {
   close.append(icon('close'));
   close.addEventListener('click', (event) => { event.stopPropagation(); closeFile(file.path, group); });
   let kind = fileIconElement(file.name);
-  const pageIcon = ({ readme: 'extensions', web: 'globe', share: 'broadcast' } as Partial<Record<EditorTab['kind'], IconName>>)[file.kind];
+  const pageIcon = ({ readme: 'extensions', web: 'globe', share: 'broadcast', exported: 'package' } as Partial<Record<EditorTab['kind'], IconName>>)[file.kind];
   if (pageIcon || file.kind === 'diff' || file.kind === 'database-diff') {
     kind = document.createElement('span');
     kind.className = `file-icon ${pageIcon ? 'dependency' : 'diff'}${file.kind === 'share' && file.page.state.status === 'on' ? ' live' : ''}`;
@@ -2625,7 +2640,7 @@ const secondGroupView = (): GroupView => {
 // Opens the tab's file on the other side too, where it was scrolled to here. A
 // running web build is there once, so it moves.
 const splitTab = (key: string, group = layout.focused): void => {
-  if (['web', 'share'].includes(openFiles.get(key)?.kind ?? '')) { moveTab(key, group, layout.groups.length > 1 ? 1 - group : 1); return; }
+  if (['web', 'share', 'exported'].includes(openFiles.get(key)?.kind ?? '')) { moveTab(key, group, layout.groups.length > 1 ? 1 - group : 1); return; }
   const source = groupViews[group];
   const state = source?.shown === key && source.editor.getModel() ? source.editor.saveViewState() : source?.viewStates.get(key);
   const closed = layout.split(key, group);
@@ -3799,6 +3814,49 @@ const noticeWebNeeds = (result: GlistWebRun, again: () => void): void => {
   notify({ text: result.message, kind: 'error', actions: [action] });
 };
 
+// What an export made and what comes next (exported-page.ts), in a tab in front.
+const redrawExported = (tab: ExportedTab): void => {
+  tab.version += 1;
+  showGroups();
+};
+const installOnPhone = async (tab: ExportedTab): Promise<void> => {
+  const { made } = tab.page;
+  tab.page.phone = { busy: true, success: false, message: '' };
+  redrawExported(tab);
+  const result = await window.glistAPI.installOnPhone().catch((error: Error) => ({ success: false, message: error.message }));
+  // Another export may have taken the tab meanwhile.
+  if (tab.page.made !== made) return;
+  tab.page.phone = { busy: false, ...result };
+  redrawExported(tab);
+};
+const showExported = (made: GlistExported): void => {
+  const root = activeProject?.root;
+  if (!root) return;
+  const failed = (error: unknown): void => noticeFailed('showFailed', error);
+  const open = openFiles.get(exportedKey);
+  const tab: ExportedTab = open?.kind === 'exported' ? open : {
+    kind: 'exported', path: exportedKey, name: '', version: 0,
+    page: {
+      made, phone: null,
+      act: {
+        show: (file) => { window.glistAPI.showInExplorer(`${root}/${file}`).catch(failed); },
+        exportFor: (target, choice) => { void exportDialog.show({ target, ...choice }); },
+        installOnPhone: () => { void installOnPhone(tab); },
+        openInXcode: () => { window.glistAPI.openInXcode().catch(failed); },
+        openArchive: () => { window.glistAPI.openArchive().catch(failed); },
+        runWeb: () => { void runWeb(); },
+        share: openShare,
+      },
+    },
+  };
+  openFiles.set(exportedKey, tab);
+  tab.name = t('afterTab').replace('{name}', () => made.name);
+  Object.assign(tab.page, { made, phone: null });
+  tab.version += 1;
+  activateFile(exportedKey, layout.groupsWith(exportedKey)[0] ?? layout.focused, 'keep');
+  groupViews.forEach((view) => { if (view.pageShown?.key === exportedKey) view.page.scrollTop = 0; });
+};
+
 // Run > Export: the dialog (export-dialog.ts), then the app built and packed
 // into the project's _export folder (app-export.ts).
 const exportProject = async (...request: ExportRequest): Promise<void> => {
@@ -3814,13 +3872,8 @@ const exportProject = async (...request: ExportRequest): Promise<void> => {
     outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
     const again = (): void => { void exportProject(...request); };
     const inXcode = result.xcode ? [{ label: t('openInXcode'), run: () => { window.glistAPI.openInXcode().catch((error) => noticeFailed('showFailed', error)); } }] : [];
-    if (result.success && result.folder) {
-      const { folder } = result;
-      notify({
-        text: result.message, kind: 'success',
-        actions: [{ label: t('showInFolder'), run: () => { window.glistAPI.showInExplorer(folder).catch((error) => noticeFailed('showFailed', error)); } }, ...inXcode],
-      });
-    } else if (result.missingEmscripten || result.missingPlugin) noticeWebNeeds(result, again);
+    if (result.success && result.made) showExported(result.made);
+    else if (result.missingEmscripten || result.missingPlugin) noticeWebNeeds(result, again);
     else if (result.missingAndroid) {
       notify({ text: result.message, kind: 'error', actions: [{ label: t('getAndroidStudio'), run: () => { window.open('https://developer.android.com/studio', '_blank'); } }] });
     } else if (result.missingXcode) {
@@ -3829,7 +3882,7 @@ const exportProject = async (...request: ExportRequest): Promise<void> => {
     else notify({ text: result.message, kind: 'error', actions: [{ label: t('showOutput'), run: () => showPanel('output') }, ...inXcode] });
   });
 };
-const exportDialog = setUpExport(() => activeProject?.root ?? '', (...request) => { void exportProject(...request); });
+const exportDialog = setUpExport(() => activeProject?.root ?? '', (...request) => { void exportProject(...request); }, showExported);
 
 // Emscripten into Glist Studio's folder, its output in the Output panel; then what needed it.
 const installEmscripten = async (then: () => void): Promise<void> => {

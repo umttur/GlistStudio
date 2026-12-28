@@ -844,6 +844,7 @@ html[data-kind="light"] .settings-tab.active { background: var(--ui-raised); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 .confirm-message { margin: 0; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
 .dialog-actions button { display: inline-flex; height: 28px; min-width: 72px; align-items: center; justify-content: center; padding: 0 12px; border: 1px solid var(--ui-border-strong); border-radius: 4px; color: var(--ui-fg); background: var(--ui-hover); cursor: pointer; }
+.dialog-actions .link-button { display: block; overflow: hidden; min-width: 0; margin-right: auto; padding: 0; border: 0; color: var(--ui-accent); background: none; font-size: 12px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .dialog-actions button:hover { background: var(--ui-hover-strong); }
 .dialog-actions button.primary { border-color: var(--ui-accent); color: var(--ui-on-accent); background: var(--ui-accent); }
 .dialog-actions button.primary:hover { background: var(--ui-accent-hover); }
@@ -982,6 +983,28 @@ html[data-kind="light"] .settings-tab.active { background: var(--ui-raised); }
 .share-link input:focus { border-color: var(--ui-accent); }
 .share-phone { display: flex; align-items: center; gap: 18px; }
 .share-code { width: 148px; height: 148px; flex: none; border-radius: 6px; background: #fff; fill: #000; shape-rendering: crispEdges; }
+
+/* What an export made (exported-page.ts): its files, and what to do with them. */
+.exported-files { display: flex; box-sizing: border-box; width: 100%; flex-direction: column; margin: 0; padding: 0; border: 1px solid var(--ui-border-strong); border-radius: 6px; list-style: none; }
+.exported-files li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+.exported-files li + li { border-top: 1px solid var(--ui-border-strong); }
+.exported-files .icon { flex: none; color: var(--ui-fg-muted); }
+.exported-files div { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.exported-files strong { color: var(--ui-fg-strong); font-weight: 600; overflow-wrap: anywhere; }
+.exported-files span { color: var(--ui-fg-muted); font-size: 12.5px; }
+.exported-files .database-button { flex: none; }
+.exported-page h1 + .share-hint { margin-top: -10px; }
+.exported-page h2 { margin: 0; color: var(--ui-fg-strong); font-size: 14px; font-weight: 600; }
+.exported-page .exported-next { margin-top: 8px; font-size: 16px; }
+.exported-steps { display: flex; width: 100%; flex-direction: column; gap: 22px; margin: 0; padding: 0; counter-reset: step; list-style: none; }
+.exported-steps li { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; counter-increment: step; }
+ol.exported-steps li { padding-left: 36px; }
+ol.exported-steps li::before { position: absolute; top: -1px; left: 0; display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; color: var(--ui-fg-strong); background: var(--ui-hover-strong); font-size: 11.5px; font-weight: 600; content: counter(step); }
+.exported-steps .database-button { display: inline-flex; align-items: center; gap: 7px; margin-top: 2px; }
+.exported-steps .database-button .icon { width: 13px; height: 13px; }
+.exported-page .exported-good { display: flex; align-items: center; gap: 7px; color: var(--ui-fg-strong); }
+.exported-good .icon { flex: none; color: var(--ui-success); }
+.exported-bad, .exported-warning { color: var(--ui-warning); overflow-wrap: anywhere; }
 .editor-tab .live { color: var(--ui-success); }
 /* An image file: fitted to the tab, or at its own size after a click, on a
    checkerboard where it is see-through, with its size beneath. */
