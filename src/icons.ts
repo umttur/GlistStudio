@@ -18,9 +18,11 @@ import extensions from '@vscode/codicons/src/icons/extensions.svg';
 import files from '@vscode/codicons/src/icons/files.svg';
 import folder from '@vscode/codicons/src/icons/folder.svg';
 import folderOpened from '@vscode/codicons/src/icons/folder-opened.svg';
+import globe from '@vscode/codicons/src/icons/globe.svg';
 import newFile from '@vscode/codicons/src/icons/new-file.svg';
 import newFolder from '@vscode/codicons/src/icons/new-folder.svg';
 import packageIcon from '@vscode/codicons/src/icons/package.svg';
+import linkExternal from '@vscode/codicons/src/icons/link-external.svg';
 import play from '@vscode/codicons/src/icons/play.svg';
 import refresh from '@vscode/codicons/src/icons/refresh.svg';
 import save from '@vscode/codicons/src/icons/save.svg';
@@ -123,9 +125,11 @@ const icons = {
   'git-stash': gitStash,
   'git-stash-apply': gitStashApply,
   'git-stash-pop': gitStashPop,
+  globe,
   'go-to-file': goToFile,
   history: historyIcon,
   info,
+  'link-external': linkExternal,
   'lock-small': lockSmall,
   'new-file': newFile,
   'new-folder': newFolder,

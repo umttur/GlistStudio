@@ -2,7 +2,7 @@ import { createReadStream, promises as fs } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 
-// A web build served to a browser on this computer (Run in Browser,
+// A web build served to the studio's tab or a browser on this computer (Run Web Version,
 // web-build.ts): the folder it was built in, on a port of its own on
 // 127.0.0.1 only, read as files are asked for, never cached, so a page
 // reloaded after the next build gets the new one. Started on the first run

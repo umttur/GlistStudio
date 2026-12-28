@@ -148,7 +148,7 @@ try {
   await assert.rejects(studio.moveEntry(at('glistplugins/gipOther/src/gipOther.h'), at('glistplugins/gipDemo/src')));
   await assert.rejects(studio.deleteEntry(at('zbin/include/tool.h')));
 
-  // Run in Browser: what a web build starts gets Emscripten's environment, without the
+  // Run Web Version: what a web build starts gets Emscripten's environment, without the
   // options the studio gives clang for colors. Emscripten builds its own libraries with
   // -Werror, assembly among them, where clang says those options are unused. A stand-in
   // for CMake, found on the PATH Emscripten's environment begins, writes down what it gets.
@@ -162,7 +162,7 @@ try {
     process.env.EMSDK = at('emsdk');
     delete process.env.CCC_OVERRIDE_OPTIONS;
     try {
-      assert.equal((await studio.runInBrowser()).success, false, 'the stand-in configures nothing');
+      assert.equal((await studio.runWeb()).success, false, 'the stand-in configures nothing');
       const environment = readFileSync(at('web-environment'), 'utf8');
       assert.match(environment, new RegExp(`^EMSDK=${at('emsdk')}$`, 'm'));
       assert.match(environment, /^CMAKE_COLOR_DIAGNOSTICS=ON$/m, 'colors by CMake, on the project\'s own compiles');

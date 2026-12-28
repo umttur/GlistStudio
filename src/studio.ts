@@ -38,7 +38,7 @@ import { githubRemotes, readRepositoryHead, type RepositoryHead } from './reposi
 import { checkShader } from './shader-check';
 import { isGlistEngine, isPublishedPlugin, track } from './metrics';
 import { cacheArguments, cacheFolder, cacheIncludeFile, cacheStats, cacheTakes, ccacheBuild, ccacheRuns, ccacheVersion, clearCache, configuredInclude, installCcache, installedCcache, removeCcache } from './build-cache';
-import { desktopSystem, exportConfigureArgs, exportDesktop, exportFolderName, exportWeb, MissingLibraries, type ExportedApp } from './app-export';
+import { desktopSystem, exportConfigureArgs, exportDesktop, exportFolderName, exportWeb, markupText, MissingLibraries, type ExportedApp } from './app-export';
 import { readIconSizes, type IconSizes } from './app-icon';
 import {
   androidBuildsHere, androidPlugin, createKey, findAndroidSdk, findJdk, gradleCommand, gradleOutput, gradleProblem, keyProblem, packAndroid, writeAndroidProject, type Computer,
@@ -54,7 +54,7 @@ import { toolLanguage } from './tool-language';
 import { keysInCode } from './translations';
 import { engineTracyVersion, installedTracy, installTracy, openTracy, tracyViewerFor } from './tracy';
 import {
-  appName, emscriptenVersion, emsdkEnvironment, emsdkRepository, findEmsdk, webConfigureArgs, webOutputs, webProjectInclude, webProjectIncludeName,
+  appName, emscriptenVersion, emsdkEnvironment, emsdkRepository, findEmsdk, webConfigureArgs, webOutputs, webProjectInclude, webProjectIncludeName, webTabPage, webTabPageName,
 } from './web-build';
 import { createWebServer } from './web-serve';
 
@@ -621,7 +621,7 @@ const setCustomPath = (folders: unknown): string[] => {
 // Release for Build and Run; Debug, with symbols and no optimization, for the debugger.
 // Profile is Release with debug information and Tracy built in (tracy.ts), apart
 // from the Release build, so profiling never rebuilds what Run uses; Web is
-// built with Emscripten, for Run in Browser (web-build.ts).
+// built with Emscripten, for Run Web Version (web-build.ts).
 type BuildType = 'Release' | 'Debug' | 'Profile' | 'Web' | 'Export';
 
 const buildDirectoryFor = (projectRoot: string, buildType: BuildType = 'Release'): string =>
@@ -1206,7 +1206,7 @@ const installProfiler = async (): Promise<ProcessResult> => {
     installingProfiler = false;
   }
 };
-// Run > Run in Browser: the project built with Emscripten, the way Glist
+// Run > Run Web Version: the project built with Emscripten, the way Glist
 // Engine builds for the web through gipWebGL, and its page served to a browser
 // on this computer (web-build.ts, web-serve.ts). The SDK is the one EMSDK
 // names, the studio's own, which it installs, or one beside the engine.
@@ -1251,16 +1251,18 @@ const buildWebPage = async (projectRoot: string, purpose: BuildPurpose): Promise
   if (!existsSync(path.join(buildDirectoryFor(projectRoot, 'Web'), page))) return { success: false, message: msg('webNoPage').replace('{name}', page) };
   return build;
 };
-const runInBrowser = async (): Promise<GlistWebRun> => {
+const runWeb = async (): Promise<GlistWebRun> => {
   const projectRoot = requireProjectRoot();
   sendToRenderer('run:output', outputBanner(msg('outputWeb')));
   const built = await buildWebPage(projectRoot, 'web');
   if (!built.success) return built;
-  const port = await webServer.serve(buildDirectoryFor(projectRoot, 'Web'));
-  const page = `${await webAppName(projectRoot)}.html`;
-  const url = `http://127.0.0.1:${port}/${encodeURIComponent(page)}`;
-  sendToRenderer('run:output', `\n> ${url}\n`);
-  return { success: true, message: msg('webServed').replace('{url}', url), url };
+  const folder = buildDirectoryFor(projectRoot, 'Web');
+  const name = await webAppName(projectRoot);
+  const page = await fs.readFile(path.join(folder, `${name}.html`), 'utf8');
+  await fs.writeFile(path.join(folder, webTabPageName), webTabPage(page, markupText(name), name), 'utf8');
+  const address = `http://127.0.0.1:${await webServer.serve(folder)}/`;
+  const url = `${address}${encodeURIComponent(`${name}.html`)}`;
+  return { success: true, message: msg('webServed').replace('{url}', url), app: { name, url, tab: `${address}${webTabPageName}` } };
 };
 // Run > Export: the app built for this computer, for the web, for Android or for
 // iOS, with all it needs, into the project's _export folder (app-export.ts,
@@ -2496,7 +2498,7 @@ export const studio: Handlers = {
   profileProject,
   profilerStatus,
   installProfiler,
-  runInBrowser,
+  runWeb,
   installEmscripten,
   exportState,
   setExportSettings,

@@ -7,6 +7,7 @@ import { fileNameOf, plainFileName } from './export-settings';
 import {
   elfFacts, isApiSet, isLinuxSystemLibrary, isMacSystemLibrary, isWindowsOwn, newest, peImports, readLdd, readOtool, replaceElfText, type MachFacts,
 } from './native-libraries';
+import { webPage } from './web-build';
 import { ZipTooLarge, zipFolder } from './zip-file';
 
 // Run > Export: a Glist app as something to give to others, in the project's
@@ -537,57 +538,6 @@ export const exportDesktop = async (app: AppToExport): Promise<ExportedApp> => {
   return { ...facts, app: target, archive };
 };
 
-// The exported app's own page, in place of Emscripten's, which has its logo and
-// a box of messages on it: the app in the middle, no larger than the window,
-// and how much has loaded until it starts. The engine looks for #canvas.
-const appPage = (title: string, script: string, icon: boolean): string => `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title>
-${icon ? '<link rel="icon" href="icon.png">\n' : ''}<style>
-html, body { height: 100%; margin: 0; overflow: hidden; background: #000; }
-canvas { position: absolute; inset: 0; max-width: 100%; max-height: 100%; margin: auto; outline: none; touch-action: none; }
-#loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #999; font: 14px system-ui, sans-serif; }
-#loading[hidden] { display: none; }
-#loading img { width: 96px; height: 96px; }
-progress { width: 200px; height: 4px; }
-</style>
-</head>
-<body>
-<canvas id="canvas" tabindex="-1"></canvas>
-<div id="loading">${icon ? '<img src="icon.png" alt="">' : ''}<progress></progress><span id="problem" role="alert"></span></div>
-<script>
-const canvas = document.getElementById('canvas');
-const loading = document.getElementById('loading');
-const bar = loading.querySelector('progress');
-canvas.addEventListener('contextmenu', (event) => event.preventDefault());
-// Inside another page, as on sites for games, keys go to the app once it is clicked.
-canvas.addEventListener('pointerdown', () => canvas.focus());
-const failed = (message) => {
-	loading.hidden = false;
-	bar.hidden = true;
-	document.getElementById('problem').textContent = message;
-};
-var Module = {
-	canvas,
-	setStatus(text) {
-		const loaded = /\\((\\d+(?:\\.\\d+)?)\\/(\\d+)\\)/.exec(text);
-		if (loaded) { bar.max = Number(loaded[2]); bar.value = Number(loaded[1]); }
-	},
-	onRuntimeInitialized() { started = true; loading.hidden = true; canvas.focus(); },
-	onAbort(reason) { failed(String(reason)); },
-};
-let started = false;
-addEventListener('error', (event) => { if (!started) failed(event.message); });
-addEventListener('unhandledrejection', (event) => { if (!started) failed(String(event.reason?.message ?? event.reason)); });
-</script>
-<script async src="${script}"></script>
-</body>
-</html>
-`;
-
 // The page a web build made, as index.html, which sites that host games open
 // first, and all it loads: the engine is a module of its own (.so) when the
 // project builds it shared.
@@ -603,10 +553,7 @@ export const exportWeb = async (settings: GlistExportSettings, icons: IconSizes,
   if (icon) await fs.writeFile(path.join(target, 'icon.png'), icon);
   const title = markupText(settings.name);
   const built = await fs.readFile(path.join(buildDirectory, `${page}.html`), 'utf8');
-  // One the project makes itself stays, with the app's name and icon.
-  const html = /emscripten_border/.test(built) ? appPage(title, encodeURIComponent(`${page}.js`), Boolean(icon))
-    : built.replace(/<title>[^<]*<\/title>/i, () => `<title>${title}</title>${icon ? '<link rel="icon" href="icon.png">' : ''}`);
-  await fs.writeFile(path.join(target, 'index.html'), html, 'utf8');
+  await fs.writeFile(path.join(target, 'index.html'), webPage(built, title, page, Boolean(icon)), 'utf8');
   const archive = archiveOf(place, settings, 'Web', 'zip');
   await fs.rm(archive, { force: true });
   return { app: target, archive: await zipOrNot(target, archive, ''), libraries: [], minimum: '' };

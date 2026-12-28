@@ -13,8 +13,8 @@ export interface ProjectSession {
 
 const storageKey = (root: string): string => `glist-studio-session:${root}`;
 
-// Tabs of files and images come back; a diff or a README is opened again from where it came.
-export const restorableTab = (key: string): boolean => !key.startsWith('diff:') && !key.startsWith('readme:');
+// Tabs of files and images come back; a diff, a README or a web build is opened again from where it came.
+export const restorableTab = (key: string): boolean => !key.startsWith('diff:') && !key.startsWith('readme:') && !key.startsWith('web:');
 
 export const loadSession = (root: string): ProjectSession | null => {
   try {
