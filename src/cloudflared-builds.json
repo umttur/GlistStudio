@@ -1,0 +1,12 @@
+{
+  "repository": "cloudflare/cloudflared",
+  "version": "2026.12.2",
+  "builds": {
+    "darwin-arm64": { "file": "cloudflared-darwin-arm64.tgz", "sha256": "9a01239dc2fbdb1af4b7ea7230db612069ae2e6a2ca4466ee70e18b04b7156e3", "size": 20120113, "program": "cloudflared" },
+    "darwin-x64": { "file": "cloudflared-darwin-amd64.tgz", "sha256": "f64432dc7b116f78f70853900cc2bb2fd8bc2d9b38acd704b23dcdce2cacfa97", "size": 22082726, "program": "cloudflared" },
+    "linux-arm64": { "file": "cloudflared-linux-arm64", "sha256": "4dcab96c353485a9b7f3919c2762f2875560553469460c821a696b6f16e2d947", "size": 38129246, "program": "cloudflared" },
+    "linux-x64": { "file": "cloudflared-linux-amd64", "sha256": "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2", "size": 40733367, "program": "cloudflared" },
+    "win32-arm64": { "file": "cloudflared-windows-amd64.exe", "sha256": "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264", "size": 56006800, "program": "cloudflared.exe" },
+    "win32-x64": { "file": "cloudflared-windows-amd64.exe", "sha256": "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264", "size": 56006800, "program": "cloudflared.exe" }
+  }
+}

@@ -47,7 +47,7 @@ const fileHash = async (file: string): Promise<string> => {
 };
 
 // One file, from the first source that has it as pinned; the Tracy viewer
-// (tracy.ts) and ccache (build-cache.ts) come the same way. Progress says the bytes received so far.
+// (tracy.ts), ccache and cloudflared (pinned-program.ts) come the same way. Progress says the bytes received so far.
 export const downloadPinned = async (
   sources: string[], entry: { file: string; sha256: string }, target: string, progress?: (received: number) => void, signal?: AbortSignal,
 ): Promise<void> => {

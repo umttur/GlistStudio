@@ -22,6 +22,9 @@ export interface WebAppPage {
   // Closed with its tab.
   stop(): void;
   frame: HTMLIFrameElement;
+  // Opens Share Online, and whether the app is shared now.
+  share(): void;
+  shared: boolean;
   error?: string;
 }
 
@@ -48,7 +51,7 @@ for (const over of ['pointerup', 'pointercancel']) window.addEventListener(over,
 window.addEventListener('dragstart', hold(() => { dragged = true; }), true);
 for (const over of ['dragend', 'drop']) window.addEventListener(over, hold(() => { dragged = false; }), true);
 
-export const createWebAppPage = (): WebAppPage => {
+export const createWebAppPage = (share: () => void): WebAppPage => {
   const frame = document.createElement('iframe');
   frame.className = 'web-app-frame';
   // Its own page and what games use; never the window it is in.
@@ -90,6 +93,8 @@ export const createWebAppPage = (): WebAppPage => {
     name: '',
     url: '',
     frame,
+    share,
+    shared: false,
     start: (address, printer) => {
       print = printer;
       void load(address);
@@ -125,6 +130,7 @@ export const renderWebAppPage = (target: HTMLElement, page: WebAppPage): { dispo
     address,
     button('refresh', t('webRestart'), () => page.restart()),
     button('link-external', t('openInBrowser'), () => { window.open(page.url, '_blank', 'noopener'); }),
+    button('broadcast', t(page.shared ? 'shareIsOn' : 'share'), page.share),
   );
   const stage = document.createElement('div');
   stage.className = 'web-app-stage';

@@ -86,6 +86,7 @@ import { renderMediaPage, type MediaPage } from './media-page';
 import { mediaType } from './media';
 import { followSpelling, loadSession, restorableTab, saveSession, type ProjectSession } from './project-session';
 import { renderReadmePage, type ReadmePage } from './readme-page';
+import { renderSharePage, type SharePage } from './share-page';
 import { createWebAppPage, renderWebAppPage, type WebAppPage } from './web-app-page';
 import { setUpRepair } from './repair';
 import './index.css';
@@ -213,15 +214,25 @@ interface WebAppTab {
 }
 const webAppKey = 'web:app';
 
+// Sharing it with others online (Share Online), which lasts as long as the tab.
+interface ShareTab {
+  kind: 'share';
+  path: string;
+  name: string;
+  page: SharePage;
+  version: number;
+}
+const shareKey = 'web:share';
+
 // Tabs drawn in a side's page rather than in its editor; those of a file
 // follow it when it is renamed and close when it is deleted.
 type FilePageTab = ImageTab | ModelTab | DatabaseTab | MediaTab | GuiTab;
-type PageTab = ReadmeTab | WebAppTab | FilePageTab | DatabaseDiffTab;
+type PageTab = ReadmeTab | WebAppTab | ShareTab | FilePageTab | DatabaseDiffTab;
 
 type EditorTab = OpenFile | DiffTab | PageTab;
 const isFilePageTab = (tab: EditorTab): tab is FilePageTab => tab.kind === 'image' || tab.kind === 'model' || tab.kind === 'database'
   || tab.kind === 'media' || tab.kind === 'gui';
-const isPageTab = (tab: EditorTab): tab is PageTab => tab.kind === 'readme' || tab.kind === 'web' || tab.kind === 'database-diff' || isFilePageTab(tab);
+const isPageTab = (tab: EditorTab): tab is PageTab => tab.kind === 'readme' || tab.kind === 'web' || tab.kind === 'share' || tab.kind === 'database-diff' || isFilePageTab(tab);
 
 // Shown regardless after a moment, should setting up stop short of the end.
 window.setTimeout(() => document.documentElement.classList.add('ready'), 4000);
@@ -936,6 +947,7 @@ const showPageTab = (view: GroupView, tab?: PageTab): void => {
   view.pageShown?.render.dispose();
   const render = tab.kind === 'readme' ? renderReadmePage(view.page, tab.page)
     : tab.kind === 'web' ? renderWebAppPage(view.page, tab.page)
+    : tab.kind === 'share' ? renderSharePage(view.page, tab.page)
     : tab.kind === 'model' ? renderModelPage(view.page, tab.page)
       : tab.kind === 'database' ? renderDatabasePage(view.page, tab.page)
         : tab.kind === 'media' ? renderMediaPage(view.page, tab.page)
@@ -1032,6 +1044,7 @@ const disposeTab = (tab: EditorTab): void => {
   // A database's tab lets go of the file, which Windows would not let be moved or deleted.
   if (tab.kind === 'database') void window.glistAPI.databaseClose(tab.path);
   if (tab.kind === 'web') tab.page.stop();
+  if (tab.kind === 'share') void window.glistAPI.stopShare();
   if (isPageTab(tab)) return;
   if (tab.kind === 'file') { tab.model.dispose(); return; }
   groupViews.forEach((view) => { if (view.diff.editor?.getModel()?.modified === tab.modified) view.diff.editor.setModel(null); });
@@ -1056,6 +1069,7 @@ const closeFile = async (filePath: string, group = layout.focused): Promise<void
     try { await saveFile(file); } catch (error) { noticeFailed('saveFailed', error); return; }
   }
   if (layout.groupsWith(filePath).length <= 1 && file.kind === 'database' && !(await databasesSettled(filePath))) return;
+  if (layout.groupsWith(filePath).length <= 1 && file.kind === 'share' && !(await mayStopSharing(file))) return;
   const wasInFront = layout.groups[group]?.active === filePath;
   layout.close(filePath, group);
   showGroups();
@@ -1100,6 +1114,7 @@ const tabElement = (file: EditorTab, group: number): HTMLButtonElement => {
   else if (file.kind === 'database-diff') tab.title = `${file.file}\n${file.page.left} / ${file.page.right}`;
   else if (file.kind === 'readme') tab.title = `${file.name} README`;
   else if (file.kind === 'web') tab.title = file.page.url;
+  else if (file.kind === 'share') tab.title = file.page.state.url ?? file.name;
   else if (isFilePageTab(file)) tab.title = file.path;
   else tab.title = file.readOnly ? `${file.path} (${t('readOnly')})` : file.path;
   if (layout.isTransient(file.path, group)) tab.title += `\n${t('transientTab')}`;
@@ -1116,10 +1131,11 @@ const tabElement = (file: EditorTab, group: number): HTMLButtonElement => {
   close.append(icon('close'));
   close.addEventListener('click', (event) => { event.stopPropagation(); closeFile(file.path, group); });
   let kind = fileIconElement(file.name);
-  if (file.kind === 'diff' || file.kind === 'database-diff' || file.kind === 'readme' || file.kind === 'web') {
+  const pageIcon = ({ readme: 'extensions', web: 'globe', share: 'broadcast' } as Partial<Record<EditorTab['kind'], IconName>>)[file.kind];
+  if (pageIcon || file.kind === 'diff' || file.kind === 'database-diff') {
     kind = document.createElement('span');
-    kind.className = `file-icon ${file.kind === 'readme' || file.kind === 'web' ? 'dependency' : 'diff'}`;
-    kind.append(icon(file.kind === 'readme' ? 'extensions' : file.kind === 'web' ? 'globe' : 'diff'));
+    kind.className = `file-icon ${pageIcon ? 'dependency' : 'diff'}${file.kind === 'share' && file.page.state.status === 'on' ? ' live' : ''}`;
+    kind.append(icon(pageIcon ?? 'diff'));
   }
   // Italics say transient now, so a file that cannot be changed shows a lock.
   const lock = file.kind === 'file' && file.readOnly ? [icon('lock-small')] : [];
@@ -2609,7 +2625,7 @@ const secondGroupView = (): GroupView => {
 // Opens the tab's file on the other side too, where it was scrolled to here. A
 // running web build is there once, so it moves.
 const splitTab = (key: string, group = layout.focused): void => {
-  if (openFiles.get(key)?.kind === 'web') { moveTab(key, group, layout.groups.length > 1 ? 1 - group : 1); return; }
+  if (['web', 'share'].includes(openFiles.get(key)?.kind ?? '')) { moveTab(key, group, layout.groups.length > 1 ? 1 - group : 1); return; }
   const source = groupViews[group];
   const state = source?.shown === key && source.editor.getModel() ? source.editor.saveViewState() : source?.viewStates.get(key);
   const closed = layout.split(key, group);
@@ -3659,21 +3675,25 @@ const profileProject = async (): Promise<void> => {
 
 // The web build in its tab, in front of the side that has it or, new, of the one
 // being worked in. What it prints goes with the run that built it.
-const showWebApp = (app: NonNullable<GlistWebRun['app']>, run: OutputRun): void => {
+const showWebApp = (app: NonNullable<GlistWebRun['app']>, run: OutputRun, behind: boolean): void => {
   const open = openFiles.get(webAppKey);
-  const tab: WebAppTab = open?.kind === 'web' ? open : { kind: 'web', path: webAppKey, name: app.name, page: createWebAppPage(), version: 0 };
+  const tab: WebAppTab = open?.kind === 'web' ? open : { kind: 'web', path: webAppKey, name: app.name, page: createWebAppPage(openShare), version: 0 };
   openFiles.set(webAppKey, tab);
   tab.name = app.name;
-  Object.assign(tab.page, { name: app.name, url: app.url });
+  Object.assign(tab.page, { name: app.name, url: app.url, shared: shareNow.status === 'on' });
   tab.version += 1;
-  activateFile(webAppKey, layout.groupsWith(webAppKey)[0] ?? layout.focused, 'keep');
+  const group = layout.groupsWith(webAppKey)[0] ?? layout.focused;
+  if (behind) {
+    layout.add(webAppKey, group);
+    renderTabs();
+  } else activateFile(webAppKey, group, 'keep');
   tab.page.start(app.tab, (text) => appendOutput(text, 'normal', run));
 };
 
 // Run > Run Web Version: built with Emscripten and shown in a tab
 // (web-build.ts). Emscripten or gipWebGL missing, a notice installs it and
-// runs again.
-const runWeb = async (): Promise<void> => {
+// runs again. For Share Online, its tab stays behind the one in front.
+const runWeb = async (behind = false): Promise<void> => {
   if (!activeProject || isRunRunning || isBuildRunning || isStarting) return;
   await whileStarting(async () => {
     if (!(await saveProjectFiles())) return;
@@ -3684,11 +3704,88 @@ const runWeb = async (): Promise<void> => {
     void reloadOpenFiles();
     appendOutput(result.message, result.success ? 'success' : 'error', run);
     outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
-    if (result.app) showWebApp(result.app, run);
+    if (result.app) showWebApp(result.app, run, behind);
     else if (result.missingEmscripten || result.missingPlugin) noticeWebNeeds(result, () => { void runWeb(); });
     else noticeBuildFailed(result);
   });
 };
+
+// Run > Share Online (share-page.ts, web-share.ts): its tab, which says what it
+// means before anything is shared. The app shared is the one in the web build's
+// tab, built first when there is none.
+let shareNow: GlistShare = { status: 'off' };
+const shareTab = (): ShareTab | undefined => {
+  const tab = openFiles.get(shareKey);
+  return tab?.kind === 'share' ? tab : undefined;
+};
+const redrawShare = (): void => {
+  const tab = shareTab();
+  if (!tab) return;
+  tab.version += 1;
+  showGroups();
+  renderTabs();
+};
+const startSharing = async (): Promise<void> => {
+  const tab = shareTab();
+  if (!tab || tab.page.building || shareNow.status !== 'off' || isRunRunning || isBuildRunning || isStarting) return;
+  // Why an earlier one ended is no news any more.
+  shareNow = { ...shareNow, problem: undefined, detail: undefined };
+  tab.page.state = shareNow;
+  if (!openFiles.has(webAppKey)) {
+    tab.page.building = true;
+    redrawShare();
+    await runWeb(true);
+    tab.page.building = false;
+    redrawShare();
+    // Why there is none, a notice has said; or it was cancelled, or its tab closed, meanwhile.
+    if (!openFiles.has(webAppKey) || shareTab() !== tab) return;
+  }
+  await window.glistAPI.startShare().catch((error: unknown) => noticeFailed('shareFailed', error));
+};
+const stopSharing = async (): Promise<void> => {
+  if (shareTab()?.page.building) { await stopProject(); return; }
+  await window.glistAPI.stopShare();
+};
+const mayStopSharing = async (tab: ShareTab): Promise<boolean> =>
+  shareNow.status !== 'on' || confirmDialog(t('shareCloseConfirm').replace('{name}', () => tab.page.name));
+const openShare = (): void => {
+  if (!activeProject) return;
+  if (!openFiles.has(shareKey)) {
+    openFiles.set(shareKey, {
+      kind: 'share', path: shareKey, name: t('share'), version: 0,
+      page: { name: activeProject.name, state: shareNow, building: false, start: () => { void startSharing(); }, stop: () => { void stopSharing(); } },
+    });
+    // What a first share downloads.
+    void window.glistAPI.shareState().then(shareChanged);
+  }
+  activateFile(shareKey, layout.groupsWith(shareKey)[0] ?? layout.focused, 'keep');
+};
+const shareChanged = (now: GlistShare): void => {
+  const before = shareNow;
+  shareNow = now;
+  const tab = shareTab();
+  if (tab) {
+    tab.page.state = now;
+    if (now.name) tab.page.name = now.name;
+    // Only the bar moves while something downloads.
+    const bar = document.querySelector<HTMLProgressElement>('.share-progress');
+    if (bar && now.progress !== undefined && now.step === before.step) bar.value = now.progress;
+    else redrawShare();
+  }
+  const app = openFiles.get(webAppKey);
+  if (app?.kind === 'web' && app.page.shared !== (now.status === 'on')) {
+    app.page.shared = now.status === 'on';
+    app.version += 1;
+    showGroups();
+  }
+  // Ended by itself, or never begun: told wherever the person is looking.
+  if (now.problem && before.status !== 'off' && !groupViews.some((view) => view.shown === shareKey)) {
+    notify({ text: now.problem, detail: now.detail, kind: 'error', actions: [{ label: t('shareOpenTab'), run: openShare }] });
+  }
+};
+window.glistAPI.onShare(shareChanged);
+// One from before the window was reloaded has no tab to stop it from any more.
+void window.glistAPI.stopShare().catch((): undefined => undefined);
 
 // What a build for the web or for a phone lacks, with a button that installs it and goes on.
 const noticeWebNeeds = (result: GlistWebRun, again: () => void): void => {
@@ -3899,6 +3996,7 @@ const configureMenus = (): void => {
         item(t('runWeb'), () => { void runWeb(); }, {
           disabled: !activeProject || isRunRunning || isBuildRunning || isStarting,
         }),
+        item(t('shareMenu'), openShare, { disabled: !activeProject }),
         item(t('exportMenu'), () => { void exportDialog.show(); }, {
           disabled: !activeProject || isRunRunning || isBuildRunning || isStarting,
         }),

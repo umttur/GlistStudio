@@ -541,19 +541,22 @@ export const exportDesktop = async (app: AppToExport): Promise<ExportedApp> => {
 // The page a web build made, as index.html, which sites that host games open
 // first, and all it loads: the engine is a module of its own (.so) when the
 // project builds it shared.
-export const exportWeb = async (settings: GlistExportSettings, icons: IconSizes, buildDirectory: string, page: string, output: string): Promise<ExportedApp> => {
-  const name = fileNameOf(settings.name);
-  const place = await exportPlace(output, 'Web');
-  const target = path.join(place, name);
+export const copyWebApp = async (buildDirectory: string, page: string, target: string, name: string, icons: IconSizes): Promise<void> => {
   await fs.rm(target, { recursive: true, force: true });
-  await fs.mkdir(target);
+  await fs.mkdir(target, { recursive: true });
   const files = (await fs.readdir(buildDirectory)).filter((file) => [`${page}.js`, `${page}.wasm`, `${page}.data`].includes(file) || file.endsWith('.so'));
   for (const file of files) await fs.copyFile(path.join(buildDirectory, file), path.join(target, file));
   const icon = icons.get(256) ?? icons.get(128);
   if (icon) await fs.writeFile(path.join(target, 'icon.png'), icon);
-  const title = markupText(settings.name);
   const built = await fs.readFile(path.join(buildDirectory, `${page}.html`), 'utf8');
-  await fs.writeFile(path.join(target, 'index.html'), webPage(built, title, page, Boolean(icon)), 'utf8');
+  await fs.writeFile(path.join(target, 'index.html'), webPage(built, markupText(name), page, Boolean(icon)), 'utf8');
+};
+
+export const exportWeb = async (settings: GlistExportSettings, icons: IconSizes, buildDirectory: string, page: string, output: string): Promise<ExportedApp> => {
+  const name = fileNameOf(settings.name);
+  const place = await exportPlace(output, 'Web');
+  const target = path.join(place, name);
+  await copyWebApp(buildDirectory, page, target, settings.name, icons);
   const archive = archiveOf(place, settings, 'Web', 'zip');
   await fs.rm(archive, { force: true });
   return { app: target, archive: await zipOrNot(target, archive, ''), libraries: [], minimum: '' };

@@ -3,8 +3,7 @@ import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import pinned from './ccache-builds.json';
-import { downloadPinned } from './debugger-download';
-import { extractZip } from './zip-read';
+import { installedProgram, installProgram, removeProgram, type PinnedBuild, type PinnedProgram } from './pinned-program';
 
 // The build cache: ccache (https://ccache.dev) keeps what the compiler made,
 // so the engine and plugins, which every project compiles for itself, are
@@ -14,67 +13,29 @@ import { extractZip } from './zip-read';
 
 const run = promisify(execFile);
 
-export interface CcacheBuild { file: string; sha256: string; size: number; program: string }
-
-const builds = pinned.builds as Partial<Record<string, CcacheBuild>>;
+const builds = pinned.builds as Partial<Record<string, PinnedBuild>>;
 export const ccacheVersion = pinned.version;
 export const ccacheRelease = `https://github.com/${pinned.repository}/releases/download/v${pinned.version}/`;
 
 // ccache for this computer, or null when its release has none.
-export const ccacheBuild = (platform: string = process.platform, arch: string = process.arch): CcacheBuild | null =>
+export const ccacheBuild = (platform: string = process.platform, arch: string = process.arch): PinnedBuild | null =>
   builds[`${platform}-${arch}`] ?? null;
 
-const programFolder = (home: string): string => path.join(home, 'ccache', ccacheVersion);
 export const cacheFolder = (home: string): string => path.join(home, 'build-cache');
 // The engine takes about 40 MB, its Release and Debug builds together.
 const cacheLimit = '1G';
 
-// Written last, so a folder without it is an install that did not finish.
-const doneMarker = '.installed';
-
-export const installedCcache = (home: string, build = ccacheBuild()): string | null =>
-  (build && existsSync(path.join(programFolder(home), doneMarker)) ? path.join(programFolder(home), ...build.program.split('/')) : null);
-
-export const removeCcache = (home: string): Promise<void> => fs.rm(programFolder(home), { recursive: true, force: true });
-
-// Whether it starts: an antivirus may have taken it away or keep it from running,
-// and a build that goes through it would fail on every file.
+// Whether it starts: a build that goes through one that does not would fail on every file.
 export const ccacheRuns = async (program: string): Promise<boolean> => {
   // An emptied one makes starting it throw at once.
   try { return (await run(program, ['--version'], { timeout: 10_000, windowsHide: true })).stdout.startsWith('ccache version'); } catch { return false; }
 };
 
-// Downloaded and unpacked in a folder of its own, which takes the real one's
-// place once complete. Another window may be doing the same.
-export const installCcache = async (home: string, signal?: AbortSignal, source = ccacheRelease, build = ccacheBuild()): Promise<string> => {
-  if (!build) throw new Error(`ccache ${ccacheVersion} has no build for ${process.platform} ${process.arch}.`);
-  const installed = installedCcache(home, build);
-  if (installed) return installed;
-  const parent = path.join(home, 'ccache');
-  const staging = path.join(parent, `.${ccacheVersion}-${process.pid}-installing`);
-  await fs.rm(staging, { recursive: true, force: true });
-  await fs.mkdir(staging, { recursive: true });
-  try {
-    const archive = path.join(staging, build.file);
-    await downloadPinned([source], build, archive, undefined, signal);
-    if (build.file.endsWith('.zip')) await extractZip(archive, staging);
-    else await run('tar', ['-xzf', archive, '-C', staging]);
-    await fs.rm(archive, { force: true });
-    if (!(await ccacheRuns(path.join(staging, ...build.program.split('/'))))) throw new Error('ccache does not start on this computer.');
-    await fs.writeFile(path.join(staging, doneMarker), `ccache ${ccacheVersion}\n`);
-    if (!installedCcache(home, build)) {
-      await removeCcache(home);
-      await fs.rename(staging, programFolder(home));
-    }
-  } finally {
-    await fs.rm(staging, { recursive: true, force: true });
-  }
-  // Versions an older Glist Studio used.
-  for (const entry of await fs.readdir(parent)) {
-    if (/^\d/.test(entry) && entry !== ccacheVersion) await fs.rm(path.join(parent, entry), { recursive: true, force: true }).catch((): undefined => undefined);
-  }
-  return path.join(programFolder(home), ...build.program.split('/'));
-};
+const ccache = (build = ccacheBuild(), source = ccacheRelease): PinnedProgram => ({ name: 'ccache', version: ccacheVersion, source, build, starts: ccacheRuns });
+export const installedCcache = (home: string, build = ccacheBuild()): string | null => installedProgram(home, ccache(build));
+export const removeCcache = (home: string): Promise<void> => removeProgram(home, ccache());
+export const installCcache = (home: string, signal?: AbortSignal, source = ccacheRelease, build = ccacheBuild()): Promise<string> =>
+  installProgram(home, ccache(build, source), signal);
 
 // Paths the cache is not used for: CMake splits lists at semicolons, ccache
 // expands $ in its settings, and a backslash is a separator only on Windows.
