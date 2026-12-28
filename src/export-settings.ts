@@ -42,6 +42,7 @@ export const exportSettings = (value: unknown, defaults: GlistExportSettings): G
     name: text('name'), id: text('id'), version: text('version'),
     build: typeof given.build === 'number' ? given.build : defaults.build,
     console: typeof given.console === 'boolean' ? given.console : defaults.console,
+    universal: typeof given.universal === 'boolean' ? given.universal : defaults.universal,
     orientation: ['landscape', 'portrait', 'any'].includes(given.orientation as string) ? given.orientation as GlistExportSettings['orientation'] : defaults.orientation,
     fullscreen: typeof given.fullscreen === 'boolean' ? given.fullscreen : defaults.fullscreen,
     permissions: Array.isArray(given.permissions)
@@ -92,7 +93,7 @@ const defaultSettings = (projectRoot: string): GlistExportSettings => {
   const word = name.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').toLowerCase().replace(/^\d+/, '');
   const main = read('src', 'main.cpp');
   return {
-    name, id: `com.example.${word || 'app'}`, version: '1.0', build: 1, console: startsWithoutWindow(main),
+    name, id: `com.example.${word || 'app'}`, version: '1.0', build: 1, console: startsWithoutWindow(main), universal: true,
     orientation: startOrientation(main), fullscreen: true, permissions: ['internet'], reason: '',
   };
 };

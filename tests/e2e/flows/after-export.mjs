@@ -52,6 +52,8 @@ await e2e({
   // ---- This computer and the web
   let text = await show('desktop', ['Star Hopper.app', 'Star Hopper 1.2 macOS.zip']);
   t.check('a Mac app: where it runs, and how others open it', /Apple silicon processor and macOS 14\.0 or newer/.test(text) && /Open Anyway/.test(text));
+  text = await show('desktop', ['Star Hopper.app', 'Star Hopper 1.2 macOS.zip'], { universal: true, minimum: '12.0' });
+  t.check('and one for every Mac says so', /every Mac, with Intel or Apple silicon, that has macOS 12\.0 or newer/.test(text));
   text = await show('desktop', ['Star Hopper', 'Star Hopper 1.2 Windows.zip'], { system: 'Windows', minimum: '', processor: 'x86-64' });
   t.check('one for Windows has other words for it', /Run anyway/.test(text) && !/Open Anyway/.test(text));
   text = await show('desktop', ['Star Hopper'], { system: 'Linux', minimum: '2.35', processor: 'x86-64' });

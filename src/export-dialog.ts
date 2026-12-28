@@ -72,6 +72,7 @@ export const setUpExport = (
   const otherPermissions = part<HTMLInputElement>('other-permissions');
   const reason = part<HTMLInputElement>('reason');
   const reasonPart = part<HTMLFieldSetElement>('reason-part');
+  const macs = part<HTMLSelectElement>('macs');
   const iosFor = part<HTMLSelectElement>('ios-for');
   const team = part<HTMLInputElement>('team');
   const teamPart = part<HTMLFieldSetElement>('team-part');
@@ -80,6 +81,7 @@ export const setUpExport = (
   const [keyFile, keyAlias, keyPassword, keyOwnPassword, keyPicker] = ['key-file', 'key-alias', 'key-password', 'key-own-password', 'key-picker'].map((each) => part<HTMLInputElement>(each));
   const [last, buildHint, nextBuild] = ['last', 'build-hint', 'next-build'].map((each) => part<HTMLButtonElement>(each));
   let system: GlistExportState['system'] = 'Windows';
+  let downloads = false;
   let before: Pick<GlistExportState, 'last' | 'stores'> = { last: null, stores: {} };
   let picture: HTMLImageElement | null = null;
   // Chosen here and not saved yet.
@@ -97,6 +99,8 @@ export const setUpExport = (
     part('system').textContent = system;
     part('hint').textContent = { web: t('exportWebHint'), android: t('exportAndroidHint'), ios: t('exportIosHint'), desktop: t('exportHereHint').replace('{system}', system) }[target()];
     part('console-row').hidden = target() !== 'desktop';
+    part('mac').hidden = target() !== 'desktop' || system !== 'macOS';
+    part('macs-hint').textContent = t(macs.value === 'this' ? 'exportThisMacHint' : downloads ? 'exportEveryMacDownloads' : 'exportEveryMacHint');
     part('phone').hidden = target() !== 'android' && target() !== 'ios';
     dialog.querySelectorAll<HTMLElement>('.export-android').forEach((each) => { each.hidden = target() !== 'android'; });
     part('key').hidden = target() !== 'android';
@@ -147,7 +151,7 @@ export const setUpExport = (
     try {
       await window.glistAPI.setExportSettings(
         {
-          name: name.value, id: id.value, version: version.value, build: Number(build.value), console: isConsole.checked,
+          name: name.value, id: id.value, version: version.value, build: Number(build.value), console: isConsole.checked, universal: macs.value === 'every',
           orientation: orientation.value as GlistExportSettings['orientation'], fullscreen: fullscreen.checked,
           permissions: [...permissions.filter((box) => box.checked).map((box) => box.value), ...otherPermissions.value.split(/[\s,;]+/).filter(Boolean)],
           reason: reason.value,
@@ -250,6 +254,7 @@ export const setUpExport = (
         state = await window.glistAPI.exportState();
         const { settings } = state;
         system = state.system;
+        downloads = state.downloads;
         before = state;
         // Apple's tools are for Macs only.
         part('ios').hidden = system !== 'macOS';
@@ -258,6 +263,8 @@ export const setUpExport = (
         version.value = settings.version;
         build.value = String(settings.build);
         isConsole.checked = settings.console;
+        macs.value = preset?.universal ?? settings.universal ? 'every' : 'this';
+        part('this-mac').textContent = t('exportThisMac').replace('{processor}', state.processor);
         orientation.value = settings.orientation;
         fullscreen.checked = settings.fullscreen;
         reason.value = settings.reason;

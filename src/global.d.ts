@@ -185,6 +185,8 @@ interface GlistExportSettings {
   build: number;
   // Without a window: Windows shows its console, and macOS gets a program instead of an .app.
   console: boolean;
+  // macOS: for every Mac, with Intel or Apple silicon, rather than for ones like this one.
+  universal: boolean;
   // On phones: how they are held, whether the bar with the clock is hidden, and
   // what the app may ask for (phonePermissions, or an Android permission's full name).
   orientation: 'landscape' | 'portrait' | 'any';
@@ -223,6 +225,9 @@ interface GlistExportState {
   settings: GlistExportSettings;
   // This computer's system, which an app can be exported for here.
   system: 'Windows' | 'macOS' | 'Linux';
+  processor: string;
+  // macOS: the libraries an app for every Mac is built with are still to be downloaded.
+  downloads: boolean;
   // The app's icon file, if it has one.
   icon: string | null;
   // What was exported last, if its files are still there, and what for stores.
@@ -250,6 +255,8 @@ interface GlistExported {
   key?: string;
   // Larger than itch.io takes for the browser.
   large?: boolean;
+  // Runs on Macs with either processor.
+  universal?: boolean;
 }
 // The last version and build number exported for each store.
 interface GlistStoreBuilds {
@@ -261,6 +268,10 @@ interface GlistStoreBuilds {
 interface GlistExportResult extends GlistWebRun {
   missingAndroid?: boolean;
   missingXcode?: boolean;
+  // An app for every Mac needs libraries that installMacLibraries() downloads.
+  missingMacLibraries?: boolean;
+  // What kept it from being for every Mac does not keep it from being for ones like this one.
+  likeThisMac?: boolean;
   // There is an Xcode project of the app, which openInXcode() opens.
   xcode?: boolean;
   // What was made.
@@ -1106,6 +1117,8 @@ interface Window {
     // Built and packed into the project's _export folder; the app's icon as PNGs in base64 by size.
     // For Android, the color behind the icon, as #rrggbb, and the key to sign with, or the one for testing.
     exportProject(target: GlistExportTarget, icons: Record<number, string>, phone?: GlistPhoneExport): Promise<GlistExportResult>;
+    // What an app for every Mac is built with, from MacPorts (mac-libraries.ts).
+    installMacLibraries(): Promise<GlistExportResult>;
     // The Xcode project of the last export for iOS.
     openInXcode(): Promise<void>;
     // The app made for the App Store, in Xcode's Organizer, which uploads it.

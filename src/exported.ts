@@ -20,7 +20,7 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const readMade = (projectRoot: string, given: unknown): GlistExported | null => {
   if (!isObject(given) || !kinds.includes(given.kind as GlistExported['kind'])) return null;
   const { kind, name, id, version, build } = given as unknown as GlistExported;
-  const problem = settingsProblem({ name: text(name), id: text(id), version: text(version), build, console: false, orientation: 'any', fullscreen: true, permissions: [], reason: '' });
+  const problem = settingsProblem({ name: text(name), id: text(id), version: text(version), build, console: false, universal: true, orientation: 'any', fullscreen: true, permissions: [], reason: '' });
   const files = (Array.isArray(given.files) ? given.files : []).filter((file): file is string => typeof file === 'string');
   const inside = files.every((file) => path.resolve(projectRoot, file).startsWith(path.join(projectRoot, exportFolderName) + path.sep));
   if (problem || files.length === 0 || !inside || !files.every((file) => existsSync(path.join(projectRoot, file)))) return null;
@@ -28,7 +28,7 @@ const readMade = (projectRoot: string, given: unknown): GlistExported | null => 
     kind, name, id, version, build, files, system: ['Windows', 'macOS', 'Linux'].includes(text(given.system)) ? given.system as GlistExported['system'] : 'Windows',
     minimum: text(given.minimum), processor: text(given.processor),
     ...(text(given.simulator) ? { simulator: text(given.simulator) } : {}), ...(text(given.key) ? { key: text(given.key) } : {}),
-    ...(given.large === true ? { large: true } : {}),
+    ...(given.large === true ? { large: true } : {}), ...(given.universal === true ? { universal: true } : {}),
   };
 };
 const readStore = (given: unknown): GlistStoreBuilds['ios'] =>

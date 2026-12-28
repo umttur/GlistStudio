@@ -40,7 +40,8 @@ import { githubRemotes, readRepositoryHead, type RepositoryHead } from './reposi
 import { checkShader } from './shader-check';
 import { isGlistEngine, isPublishedPlugin, track } from './metrics';
 import { cacheArguments, cacheFolder, cacheIncludeFile, cacheStats, cacheTakes, ccacheBuild, ccacheRuns, ccacheVersion, clearCache, configuredInclude, installCcache, installedCcache, removeCcache } from './build-cache';
-import { copyWebApp, desktopSystem, exportConfigureArgs, exportDesktop, exportFolderName, exportWeb, markupText, MissingLibraries, type ExportedApp } from './app-export';
+import { copyWebApp, desktopSystem, exportConfigureArgs, exportDesktop, exportFolderName, exportWeb, markupText, MissingLibraries, OneProcessorOnly, type ExportedApp } from './app-export';
+import { builtWith, forOneOnly, installedMacLibraries, installMacLibraries, universalArguments, universalEnvironment, type MacLibraries } from './mac-libraries';
 import { readIconSizes, type IconSizes } from './app-icon';
 import {
   androidBuildsHere, androidPlugin, createKey, findAndroidSdk, findJdk, gradleCommand, gradleOutput, gradleProblem, keyProblem, packAndroid, writeAndroidProject, type Computer,
@@ -123,6 +124,8 @@ interface Toolchain {
   pluginBins?: string[];
   // Set over the environment builds get: Emscripten's, for a web build (web-build.ts).
   environment?: Record<string, string>;
+  // Rather than the ones this Mac has installed, for an app for every Mac (mac-libraries.ts).
+  macLibraries?: MacLibraries;
 }
 
 type ProcessResult = GlistProcessResult;
@@ -776,17 +779,22 @@ const clearBuildCache = async (): Promise<void> => {
 };
 
 // CMake's configure step, which Build, Debug and configuring on a change share.
-const configure = async (projectRoot: string, buildType: BuildType, toolchain: Toolchain): Promise<number> => {
+const configure = async (projectRoot: string, buildType: BuildType, toolchain: Toolchain, shows?: (output: string) => string): Promise<number> => {
   const buildDirectory = buildDirectoryFor(projectRoot, buildType);
   const commands = path.join(buildDirectory, 'compile_commands.json');
   const before = buildType === 'Release' ? await contentHash(commands) : '';
-  const code = await configureIn(projectRoot, buildDirectory, buildType, toolchain);
+  const code = await configureIn(projectRoot, buildDirectory, buildType, toolchain, shows);
   if (buildType === 'Release' && await contentHash(commands) !== before) compileCommandsChanged = true;
   return code;
 };
 
-const configureIn = async (projectRoot: string, buildDirectory: string, buildType: BuildType, toolchain: Toolchain): Promise<number> => {
+const configureIn = async (projectRoot: string, buildDirectory: string, buildType: BuildType, toolchain: Toolchain, shows?: (output: string) => string): Promise<number> => {
   await replaceMovedBuildDirectory(projectRoot, buildDirectory);
+  if (buildType === 'Export') {
+    // CMake keeps where it found libraries, so with others it starts afresh.
+    const cache = await fs.readFile(path.join(buildDirectory, 'CMakeCache.txt'), 'utf8').catch(() => '');
+    if (cache && builtWith(cache) !== (toolchain.macLibraries?.folder ?? '')) await fs.rm(buildDirectory, { recursive: true, force: true });
+  }
   await askForTargets(buildDirectory);
   if (buildType === 'Web') return configureWeb(projectRoot, buildDirectory, toolchain);
   const cmakeType = buildType === 'Profile' ? 'RelWithDebInfo' : buildType === 'Export' ? 'Release' : buildType;
@@ -797,9 +805,10 @@ const configureIn = async (projectRoot: string, buildDirectory: string, buildTyp
     ...(buildType === 'Export'
       ? await exportConfigureArgs(buildDirectory, await readExportSettings(projectRoot), exportIcons, await cacheIncludeFile(studioHome(), buildDirectory, await ccacheInUse()))
       : await cacheArguments(studioHome(), buildDirectory, await ccacheInUse())),
+    ...(toolchain.macLibraries ? universalArguments(toolchain.macLibraries) : []),
   ];
   if (!existsSync(path.join(buildDirectory, 'CMakeCache.txt')) && toolchain.generator) args.push('-G', toolchain.generator);
-  return runBuildCommand(toolchain.cmake, args, projectRoot, toolchain);
+  return runBuildCommand(toolchain.cmake, args, projectRoot, toolchain, shows);
 };
 
 // The targets of a build, as CLion lists them: CMake describes them through its
@@ -902,14 +911,14 @@ const cleanAndBuild = async (): Promise<ProcessResult> => {
 // What a build was for, in usage data.
 type BuildPurpose = 'build' | 'clean' | 'run' | 'debug' | 'profile' | 'web' | 'export';
 
-const configureAndBuild = async (buildType: BuildType = 'Release', purpose: BuildPurpose = 'build'): Promise<ProcessResult> => {
+const configureAndBuild = async (buildType: BuildType = 'Release', purpose: BuildPurpose = 'build', given?: Toolchain, shows?: (output: string) => string): Promise<ProcessResult> => {
   if (building) return { success: false, message: msg('buildRunning') };
   building = true;
   buildGeneration += 1;
   const generation = buildGeneration;
   const stopped = (): boolean => generation !== buildGeneration;
   const projectRoot = requireProjectRoot();
-  const toolchain = buildType === 'Web' ? webToolchain(projectRoot) : resolveToolchain(projectRoot);
+  const toolchain = given ?? (buildType === 'Web' ? webToolchain(projectRoot) : resolveToolchain(projectRoot));
   const buildDirectory = buildDirectoryFor(projectRoot, buildType);
   // How long each step took and how it ended, for usage data; a first build
   // configures from nothing and builds the engine too.
@@ -932,7 +941,7 @@ const configureAndBuild = async (buildType: BuildType = 'Release', purpose: Buil
       cache = !buildCacheOn ? 'off' : await ccacheInUse() ? 'on' : 'failed';
       took();
     }
-    const configureCode = await configure(projectRoot, buildType, toolchain);
+    const configureCode = await configure(projectRoot, buildType, toolchain, shows);
     timing.configure = took();
     if (buildType === 'Release') await rememberConfiguration(projectRoot);
     if (stopped()) { timing.outcome = 'stopped'; return { success: false, message: msg('stopped') }; }
@@ -945,7 +954,7 @@ const configureAndBuild = async (buildType: BuildType = 'Release', purpose: Buil
     const buildCode = await runBuildCommand(
       // A bare --parallel lets make start every job at once.
       toolchain.cmake, ['--build', buildDirectory, ...(chosenTarget && buildType !== 'Web' && buildType !== 'Export' ? ['--target', chosenTarget] : []), '--parallel', String(availableParallelism())],
-      projectRoot, toolchain,
+      projectRoot, toolchain, shows,
     );
     timing.build = took();
     timing.outcome = stopped() ? 'stopped' : buildCode === 0 ? 'succeeded' : 'build_failed';
@@ -1331,8 +1340,12 @@ const exportProblems = { name: 'exportBadName', id: 'exportBadId', version: 'exp
 const exportState = async (): Promise<GlistExportState> => {
   const projectRoot = requireProjectRoot();
   const icon = path.join(projectRoot, appIconPath);
-  return { settings: await readExportSettings(projectRoot), system: desktopSystem(), icon: existsSync(icon) ? icon : null, ...await readExported(projectRoot) };
+  return {
+    settings: await readExportSettings(projectRoot), system: desktopSystem(), processor: processorName(),
+    downloads: process.platform === 'darwin' && !installedMacLibraries(studioHome()), icon: existsSync(icon) ? icon : null, ...await readExported(projectRoot),
+  };
 };
+const processorName = (): string => (process.arch === 'arm64' ? (process.platform === 'darwin' ? 'Apple silicon' : 'ARM64') : process.platform === 'darwin' ? 'Intel' : 'x86-64');
 
 // The icon is the app's own, which its window has too; a new one takes its place.
 const setExportSettings = async (given: unknown, icon: unknown): Promise<GlistExportSettings> => {
@@ -1363,6 +1376,7 @@ const asBuild = async (label: string, work: (stopped: () => boolean) => Promise<
     return await work(stopped);
   } catch (error) {
     if (error instanceof MissingLibraries) return { success: false, message: msg('exportMissing').replace('{names}', () => error.names.join(', ')) };
+    if (error instanceof OneProcessorOnly) return { success: false, likeThisMac: true, message: msg('exportOneProcessor').replace('{name}', () => error.names.join(', ')) };
     return { success: false, message: `${msg('exportFailed')}: ${error instanceof Error ? error.message : String(error)}` };
   } finally {
     if (!stopped()) {
@@ -1376,12 +1390,12 @@ const asBuild = async (label: string, work: (stopped: () => boolean) => Promise<
 // its own (exported-page.ts), again later too.
 const exportedAs = async (
   projectRoot: string, exported: ExportedApp, { name, id, version, build }: GlistExportSettings, word: keyof Words['studio'],
-  made: Pick<GlistExported, 'kind' | 'simulator' | 'key' | 'large'>,
+  made: Pick<GlistExported, 'kind' | 'simulator' | 'key' | 'large' | 'universal'>,
 ): Promise<GlistExportResult> => {
   const files = [exported.app, ...(exported.archive ? [exported.archive] : [])].map((file) => path.relative(projectRoot, file));
   const whole: GlistExported = {
     name, id, version, build, files, system: desktopSystem(), minimum: exported.minimum,
-    processor: process.arch === 'arm64' ? (process.platform === 'darwin' ? 'Apple silicon' : 'ARM64') : process.platform === 'darwin' ? 'Intel' : 'x86-64', ...made,
+    processor: processorName(), ...made,
   };
   // Without the record, all that is lost is the way back to it.
   await keepExported(projectRoot, whole).catch((error) => log('warn', `export not kept: ${error instanceof Error ? error.message : String(error)}`));
@@ -1389,31 +1403,56 @@ const exportedAs = async (
   return { success: true, made: whole, message: msg(word).replace(/\{(\w+)\}/g, (all, value: string) => values[value] ?? all) };
 };
 
+// An app for every Mac is built with libraries of its own, which are downloaded
+// the first time; the window asks for them, and shows how far they are.
+let gettingLibraries: AbortController | null = null;
+const getMacLibraries = (): Promise<GlistExportResult> => asBuild(msg('macLibrariesGetting'), async (stopped) => {
+  gettingLibraries = new AbortController();
+  try {
+    await installMacLibraries(studioHome(), tellDownload('mac-libraries'), gettingLibraries.signal);
+    return { success: true, message: msg('macLibrariesReady') };
+  } catch (error) {
+    if (stopped()) return { success: false, message: msg('stopped') };
+    return { success: false, likeThisMac: true, message: msg('macLibrariesFailed').replace('{error}', () => (error instanceof Error ? error.message : String(error))) };
+  } finally {
+    gettingLibraries = null;
+  }
+});
+
 const exportDesktopOrWeb = async (projectRoot: string, web: boolean, settings: GlistExportSettings): Promise<GlistExportResult> => {
-  const built: GlistWebRun = web ? await buildWebPage(projectRoot, 'export') : await configureAndBuild('Export', 'export');
+  const universal = !web && process.platform === 'darwin' && settings.universal;
+  const macLibraries = universal ? installedMacLibraries(studioHome()) : null;
+  if (universal && !macLibraries) return { success: false, missingMacLibraries: true, message: msg('macLibrariesGetting') };
+  const ours = resolveToolchain(projectRoot);
+  let output = '';
+  const built: GlistWebRun = web ? await buildWebPage(projectRoot, 'export') : await configureAndBuild(
+    'Export', 'export', macLibraries ? { ...ours, macLibraries, environment: { ...ours.environment, ...universalEnvironment(macLibraries) } } : ours,
+    (text) => { output = (output + text).slice(-1_000_000); return text; },
+  );
   if (!built.success) {
     if (built.missingEmscripten || built.missingPlugin) return built;
+    const lacking = universal ? forOneOnly(output) : null;
+    if (lacking) return { success: false, likeThisMac: true, message: msg('exportOneProcessor').replace('{name}', () => lacking) };
     return { ...built, unbuilt: true, message: web ? built.message : `${msg('exportCancelled')}: ${built.message}` };
   }
   const buildDirectory = buildDirectoryFor(projectRoot, web ? 'Web' : 'Export');
-  const output = path.join(projectRoot, exportFolderName);
+  const place = path.join(projectRoot, exportFolderName);
   return asBuild(msg('exporting'), async () => {
     let exported: ExportedApp;
-    if (web) exported = await exportWeb(settings, exportIcons, buildDirectory, await webAppName(projectRoot), output);
+    if (web) exported = await exportWeb(settings, exportIcons, buildDirectory, await webAppName(projectRoot), place);
     else {
       const program = (await readTargets(projectRoot, 'Export')).find((entry) => entry.app)?.artifact;
       if (!program || !existsSync(program)) return { success: false, message: msg('executableMissing') };
-      const toolchain = resolveToolchain(projectRoot);
       exported = await exportDesktop({
-        settings, icons: exportIcons, program, buildDirectory, output, assets: path.join(projectRoot, 'assets'),
-        toolFolders: toolchain.toolBin ? [toolchain.toolBin] : [], pluginFolders: toolchain.pluginBins ?? [],
+        settings, icons: exportIcons, program, buildDirectory, output: place, assets: path.join(projectRoot, 'assets'), universal,
+        toolFolders: ours.toolBin ? [ours.toolBin] : [], pluginFolders: ours.pluginBins ?? [],
       });
     }
     if (exported.libraries.length > 0) {
       sendToRenderer('build:output', `\n${msg('exportLibraries').replace('{names}', () => exported.libraries.sort((a, b) => a.localeCompare(b)).join(', '))}\n`);
     }
     return exportedAs(projectRoot, exported, settings, exported.archive ? 'exported' : 'exportedNoArchive', web
-      ? { kind: 'web', large: await tooLargeForSites(exported.app) } : { kind: 'desktop' });
+      ? { kind: 'web', large: await tooLargeForSites(exported.app) } : { kind: 'desktop', ...(universal ? { universal } : {}) });
   });
 };
 
@@ -1674,6 +1713,7 @@ export const stopProcesses = (): ProcessResult => {
   if (building) {
     buildGeneration += 1;
     building = false;
+    gettingLibraries?.abort();
     if (buildProcess) killTree(buildProcess);
     buildProcess = null;
     stopped = true;
@@ -2603,6 +2643,7 @@ export const studio: Handlers = {
   startShare,
   stopShare,
   installEmscripten,
+  installMacLibraries: getMacLibraries,
   exportState,
   setExportSettings,
   exportProject,

@@ -333,6 +333,14 @@
               <div><label for="export-build" data-i18n="exportBuild">Build number</label><input id="export-build" type="number" min="1" max="2100000000" step="1" required /></div>
             </div>
             <p id="export-build-used" class="dialog-hint" hidden><span id="export-build-hint"></span> <button type="button" id="export-next-build" class="link-button"></button></p>
+            <div id="export-mac" hidden>
+              <label for="export-macs" data-i18n="exportMacs">Runs on</label>
+              <select id="export-macs">
+                <option value="every" data-i18n="exportEveryMac">Every Mac, with Intel or Apple silicon</option>
+                <option value="this" id="export-this-mac"></option>
+              </select>
+              <p id="export-macs-hint" class="dialog-hint"></p>
+            </div>
             <label class="checkbox-row" id="export-console-row"><input id="export-console" type="checkbox" /><span data-i18n="exportConsole">A console app, without a window</span></label>
             <div id="export-phone" hidden>
               <div class="export-versions">

@@ -1,5 +1,6 @@
 // Run > Export: the form starts with what the project says, says what is wrong with an app ID,
-// saves the settings with the project, takes a new icon, and opens again with all of it; for the
+// saves the settings with the project, takes a new icon, and opens again with all of it; on a
+// Mac, an app for every Mac that one library keeps from being one leads to the dialog again; for the
 // web, without Emscripten, it says so. The build itself fails here, since the engine is a
 // stand-in, and is told as a failed build is. For Android it asks for more, says which of
 // Google's tools is missing, and with stand-ins for them exports, with a key it makes and a
@@ -16,8 +17,11 @@ const red = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 await e2e({
   setup: (w) => {
     glistApp(w, 'ExportApp', {
-      'CMakeLists.txt': 'cmake_minimum_required(VERSION 3.10.2)\nset(APP_NAME Export_App)\nproject(${APP_NAME})\nset(PLUGINS)\nmessage(FATAL_ERROR "nothing to build")\n',
+      'CMakeLists.txt': 'cmake_minimum_required(VERSION 3.10.2)\nset(APP_NAME Export_App)\nproject(${APP_NAME})\nset(PLUGINS)\nif(GLIST_STUDIO_MAC_LIBRARIES)\nfind_package(sdl3 CONFIG REQUIRED)\nendif()\nmessage(FATAL_ERROR "nothing to build")\n',
     });
+    // As if downloaded before, so that nothing is here.
+    fs.mkdirSync(path.join(w.studio, 'mac-libraries', '1'), { recursive: true });
+    fs.writeFileSync(path.join(w.studio, 'mac-libraries', '1', 'installed.json'), '{ "minimum": "12.0" }');
   },
 }, async (t) => {
   const { page, w } = t;
@@ -49,7 +53,7 @@ await e2e({
   await t.eventually('the new icon shows', () => field('icon').getAttribute('src'), (source) => Boolean(source));
   await field('save').click();
   await t.eventually('saved, the dialog closes', closed, Boolean);
-  t.check('with the project', JSON.stringify(saved()) === JSON.stringify({ name: 'Şarkı & Oyun', id: 'com.glist.oyun', version: '1.2', build: 7, console: false, orientation: 'any', fullscreen: true, permissions: ['internet'], reason: '' }));
+  t.check('with the project', JSON.stringify(saved()) === JSON.stringify({ name: 'Şarkı & Oyun', id: 'com.glist.oyun', version: '1.2', build: 7, console: false, universal: true, orientation: 'any', fullscreen: true, permissions: ['internet'], reason: '' }));
   t.check('and the icon is the app\'s own', fs.readFileSync(path.join(root, 'assets', 'images', 'appicon', 'icon.png')).subarray(1, 4).toString() === 'PNG');
 
   await opened();
@@ -63,6 +67,14 @@ await e2e({
   await opened();
   t.check('what was exported for stays chosen', await page.locator('input[name="export-target"][value="web"]').isChecked());
   await page.locator('.export-target', { has: page.locator('input[value="desktop"]') }).click();
+  if (process.platform === 'darwin') {
+    t.check('for every Mac, unless told otherwise', await field('macs').inputValue() === 'every' && /MacPorts/.test(await field('macs-hint').innerText()));
+    await field('go').click();
+    await t.eventually('what is not there for both processors is named', notices, (texts) => texts.some((text) => /there is no sdl3 for both/.test(text)), 30000);
+    await page.locator('.notice button', { hasText: 'Export for Macs Like This One' }).click();
+    await page.locator('#export-dialog[open]').waitFor();
+    t.check('and leads to an export for Macs like this one', await field('macs').inputValue() === 'this' && /installed on this Mac/.test(await field('macs-hint').innerText()));
+  } else t.check('which Macs it is for is asked on a Mac only', !(await field('macs').isVisible()));
   await field('go').click();
   await t.eventually('an export that does not build is told as a failed build', notices, (texts) => texts.some((text) => /Build failed/i.test(text)), 30000);
   t.check('and exports nothing', !fs.existsSync(path.join(root, '_export')));
