@@ -4,11 +4,11 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  appName, emscriptenToolchain, emsdkEnvironment, findEmsdk, webConfigureArgs, webOutputs, webProjectInclude,
+  appName, emscriptenToolchain, emsdkEnvironment, findEmsdk, webConfigureArgs, webOutputs, webPage, webProjectInclude, webTabPage,
 } from '../src/web-build.ts';
 import { createWebServer } from '../src/web-serve.ts';
 
-// Run in Browser: the SDK found, its environment, the app's name, how the web
+// Run Web Version: the SDK found, its environment, the app's name, how the web
 // build is configured, and its page served on this computer only, as files,
 // never outside its folder. Run with jiti.
 
@@ -72,6 +72,45 @@ try {
     assert.equal(bare.includes('-G'), false);
     assert.match(webProjectInclude, /if\(EMSCRIPTEN\)\s+list\(APPEND PLUGINS gipWebGL\)\s+endif\(\)/);
     assert.deepEqual(webOutputs('App'), ['App.html', 'App.js', 'App.wasm', 'App.data']);
+  }
+
+  // The page in the studio's tab: Emscripten's own gives way to the app's, one the
+  // project makes stays, and what tells the studio what it prints comes first.
+  {
+    const emscripten = '<!doctypehtml><html lang=en-us><head><meta charset=utf-8><title>Emscripten</title></head><body><div class=emscripten_border></div><script async src=App.js></script></body></html>';
+    const page = webTabPage(emscripten, 'A &amp; B', 'App');
+    assert.match(page, /<title>A &amp; B<\/title>/);
+    assert.ok(!page.includes('emscripten_border'));
+    assert.ok(page.indexOf('glistStudioOutput') > 0 && page.indexOf('glistStudioOutput') < page.indexOf('App.js'));
+    assert.ok(!webPage(emscripten, 'A', 'App', false).includes('glistStudioOutput'), 'an exported page tells nobody');
+    const own = '<html><head lang="x"><title>Mine</title></head><header>Hi</header><script src="App.js"></script></html>';
+    assert.match(webTabPage(own, 'App', 'App'), /^<html><head lang="x">\n<script>[^]*glistStudioOutput[^]*<\/script><title>App<\/title><\/head><header>Hi/);
+    assert.match(webTabPage('<canvas></canvas><script src="App.js"></script>', 'App', 'App'), /^<canvas><\/canvas><script>[^]*<\/script><script src="App\.js">/);
+
+    // Its script, in a page's place: the first line at once, the next ones together, and nothing outside a frame.
+    const script = /<script>([^]*?)<\/script>/.exec(webTabPage(own, 'App', 'App'))[1];
+    const sent = [];
+    const listeners = {};
+    const quiet = { log: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined };
+    const place = (parent) => {
+      const window = {};
+      new Function('window', 'parent', 'console', 'addEventListener', script)(window, parent ?? window, quiet, (name, run) => { listeners[name] = run; });
+    };
+    place(null);
+    assert.deepEqual(Object.keys(listeners), []);
+    const studio = { postMessage: (message) => sent.push(message.glistStudioOutput ?? message) };
+    place(studio);
+    quiet.log('one', 1);
+    assert.deepEqual(sent, ['one 1\n']);
+    quiet.error('two');
+    listeners.error({ message: 'Uncaught RuntimeError: unreachable' });
+    listeners.unhandledrejection({ reason: new Error('gone') });
+    await new Promise((resolve) => { setTimeout(resolve, 120); });
+    assert.deepEqual(sent, ['one 1\n', 'two\nUncaught RuntimeError: unreachable\nError: gone\n']);
+    listeners.message({ source: {}, data: { glistStudioAsks: true } });
+    listeners.message({ source: studio, data: null });
+    listeners.message({ source: studio, data: { glistStudioAsks: true } });
+    assert.deepEqual(sent.slice(2), [{ glistStudioHere: true }], 'asked by the studio, it is there');
   }
 
   // The page served: each file with its type, never cached, nothing outside the folder.

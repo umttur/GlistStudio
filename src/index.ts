@@ -612,6 +612,19 @@ const ownHandlers: Partial<Record<InvokeMethod, OwnHandler>> = {
     }
     event.sender.reload();
   },
+  // A web build that hangs in its tab (web-app-page.ts): the processes of the
+  // window's frames other than the window's own, and only then an answer.
+  endWebApp: async (event) => {
+    const { mainFrame } = event.sender;
+    const processes = new Set(mainFrame.framesInSubtree.map((frame) => frame.osProcessId).filter((id) => id > 0 && id !== mainFrame.osProcessId));
+    // Signal 0 only asks whether it is there.
+    const signal = (id: number, kind: NodeJS.Signals | 0): boolean => { try { return process.kill(id, kind); } catch { return false; } };
+    for (const id of processes) {
+      log('warn', `window ${event.sender.id}: ended a web build that did not answer`);
+      signal(id, 'SIGKILL');
+      for (let tries = 0; tries < 100 && signal(id, 0); tries += 1) await new Promise((resolve) => { setTimeout(resolve, 20); });
+    }
+  },
   // Help > Copy Debug Info, answered here so that it works while the backend is down.
   debugInfo: (): GlistDebugInfo => ({
     version: app.getVersion(),

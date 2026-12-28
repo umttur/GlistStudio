@@ -227,7 +227,7 @@ interface GlistExportState {
   icon: string | null;
 }
 
-// What a web build needs may be missing, as for Run in Browser, and Google's tools for Android or Apple's for iOS.
+// What a web build needs may be missing, as for Run Web Version, and Google's tools for Android or Apple's for iOS.
 interface GlistExportResult extends GlistWebRun {
   missingAndroid?: boolean;
   missingXcode?: boolean;
@@ -557,10 +557,11 @@ interface GlistProfileStart extends GlistProcessResult {
   noProfiler?: boolean;
 }
 
-// Run in Browser (web-build.ts): the page's address once it is served; or what
+// Run Web Version (web-build.ts): the app once it is served on this computer; or what
 // is missing, Emscripten or the gipWebGL plugin, which the window offers to install.
 interface GlistWebRun extends GlistProcessResult {
-  url?: string;
+  // Its page for a browser, and the one for the studio's tab.
+  app?: { name: string; url: string; tab: string };
   missingEmscripten?: boolean;
   missingPlugin?: 'gipWebGL' | 'gipAndroid' | 'gipIOS';
 }
@@ -1023,8 +1024,10 @@ interface Window {
     runProject(): Promise<GlistProcessResult>;
     // Run > Profile with Tracy: the Profile build run with Tracy's viewer connected.
     profileProject(): Promise<GlistProfileStart>;
-    // Run > Run in Browser: built with Emscripten and served on this computer.
-    runInBrowser(): Promise<GlistWebRun>;
+    // Run > Run Web Version: built with Emscripten and served on this computer.
+    runWeb(): Promise<GlistWebRun>;
+    // The app's: ends the process of a web build that hangs in its tab (web-app-page.ts).
+    endWebApp(): Promise<void>;
     // Emscripten into Glist Studio's folder, its output in the Output panel.
     installEmscripten(): Promise<GlistProcessResult>;
     // Run > Export: the open project's settings, saved ones or a guess from its CMakeLists.txt.

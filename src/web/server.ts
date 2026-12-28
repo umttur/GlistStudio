@@ -90,6 +90,8 @@ export const startWebServer = (options: WebServerOptions): Promise<http.Server> 
   const handlers: Handlers = {
     ...backendHandlers,
     setTheme: () => undefined,
+    // The browser's to do, which asks about a page that hangs.
+    endWebApp: () => undefined,
     // The log: the page's lines, the last ones for the debug report, and where
     // it is, which the browser cannot open.
     writeLog: (level: unknown, text: unknown) => { if (isLogLevel(level)) logFile.write('page', level, String(text)); },

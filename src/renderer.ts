@@ -85,6 +85,7 @@ import { renderMediaPage, type MediaPage } from './media-page';
 import { mediaType } from './media';
 import { loadSession, restorableTab, saveSession, type ProjectSession } from './project-session';
 import { renderReadmePage, type ReadmePage } from './readme-page';
+import { createWebAppPage, renderWebAppPage, type WebAppPage } from './web-app-page';
 import { setUpRepair } from './repair';
 import './index.css';
 
@@ -200,15 +201,26 @@ interface DatabaseDiffTab {
   version: number;
 }
 
+// A web build, running (Run Web Version). One tab at most, on one side, since
+// the app is there once.
+interface WebAppTab {
+  kind: 'web';
+  path: string;
+  name: string;
+  page: WebAppPage;
+  version: number;
+}
+const webAppKey = 'web:app';
+
 // Tabs drawn in a side's page rather than in its editor; those of a file
 // follow it when it is renamed and close when it is deleted.
 type FilePageTab = ImageTab | ModelTab | DatabaseTab | MediaTab | GuiTab;
-type PageTab = ReadmeTab | FilePageTab | DatabaseDiffTab;
+type PageTab = ReadmeTab | WebAppTab | FilePageTab | DatabaseDiffTab;
 
 type EditorTab = OpenFile | DiffTab | PageTab;
 const isFilePageTab = (tab: EditorTab): tab is FilePageTab => tab.kind === 'image' || tab.kind === 'model' || tab.kind === 'database'
   || tab.kind === 'media' || tab.kind === 'gui';
-const isPageTab = (tab: EditorTab): tab is PageTab => tab.kind === 'readme' || tab.kind === 'database-diff' || isFilePageTab(tab);
+const isPageTab = (tab: EditorTab): tab is PageTab => tab.kind === 'readme' || tab.kind === 'web' || tab.kind === 'database-diff' || isFilePageTab(tab);
 
 // Shown regardless after a moment, should setting up stop short of the end.
 window.setTimeout(() => document.documentElement.classList.add('ready'), 4000);
@@ -919,6 +931,7 @@ const showPageTab = (view: GroupView, tab?: PageTab): void => {
   if (!tab || (view.pageShown?.key === tab.path && view.pageShown.version === tab.version)) return;
   view.pageShown?.render.dispose();
   const render = tab.kind === 'readme' ? renderReadmePage(view.page, tab.page)
+    : tab.kind === 'web' ? renderWebAppPage(view.page, tab.page)
     : tab.kind === 'model' ? renderModelPage(view.page, tab.page)
       : tab.kind === 'database' ? renderDatabasePage(view.page, tab.page)
         : tab.kind === 'media' ? renderMediaPage(view.page, tab.page)
@@ -1014,6 +1027,7 @@ const keepTab = (key: string, group?: number): void => {
 const disposeTab = (tab: EditorTab): void => {
   // A database's tab lets go of the file, which Windows would not let be moved or deleted.
   if (tab.kind === 'database') void window.glistAPI.databaseClose(tab.path);
+  if (tab.kind === 'web') tab.page.stop();
   if (isPageTab(tab)) return;
   if (tab.kind === 'file') { tab.model.dispose(); return; }
   groupViews.forEach((view) => { if (view.diff.editor?.getModel()?.modified === tab.modified) view.diff.editor.setModel(null); });
@@ -1081,6 +1095,7 @@ const tabElement = (file: EditorTab, group: number): HTMLButtonElement => {
   if (file.kind === 'diff') tab.title = `${file.file}\n${file.leftLabel} / ${file.rightLabel}`;
   else if (file.kind === 'database-diff') tab.title = `${file.file}\n${file.page.left} / ${file.page.right}`;
   else if (file.kind === 'readme') tab.title = `${file.name} README`;
+  else if (file.kind === 'web') tab.title = file.page.url;
   else if (isFilePageTab(file)) tab.title = file.path;
   else tab.title = file.readOnly ? `${file.path} (${t('readOnly')})` : file.path;
   if (layout.isTransient(file.path, group)) tab.title += `\n${t('transientTab')}`;
@@ -1097,10 +1112,10 @@ const tabElement = (file: EditorTab, group: number): HTMLButtonElement => {
   close.append(icon('close'));
   close.addEventListener('click', (event) => { event.stopPropagation(); closeFile(file.path, group); });
   let kind = fileIconElement(file.name);
-  if (file.kind === 'diff' || file.kind === 'database-diff' || file.kind === 'readme') {
+  if (file.kind === 'diff' || file.kind === 'database-diff' || file.kind === 'readme' || file.kind === 'web') {
     kind = document.createElement('span');
-    kind.className = `file-icon ${file.kind === 'readme' ? 'dependency' : 'diff'}`;
-    kind.append(icon(file.kind === 'readme' ? 'extensions' : 'diff'));
+    kind.className = `file-icon ${file.kind === 'readme' || file.kind === 'web' ? 'dependency' : 'diff'}`;
+    kind.append(icon(file.kind === 'readme' ? 'extensions' : file.kind === 'web' ? 'globe' : 'diff'));
   }
   // Italics say transient now, so a file that cannot be changed shows a lock.
   const lock = file.kind === 'file' && file.readOnly ? [icon('lock-small')] : [];
@@ -2526,6 +2541,8 @@ const setUpGroupView = (view: GroupView): void => {
   wireDiffPane(view);
   // A click anywhere in a side makes it the one worked in.
   view.element.addEventListener('pointerdown', () => focusGroup(groupViews.indexOf(view)), true);
+  // One in a running web build only takes the keys away from the window.
+  window.addEventListener('blur', () => { if (document.activeElement instanceof HTMLIFrameElement && view.element.contains(document.activeElement)) focusGroup(groupViews.indexOf(view)); });
 };
 setUpGroupView(groupViews[0]);
 
@@ -2585,8 +2602,10 @@ const secondGroupView = (): GroupView => {
   return view;
 };
 
-// Opens the tab's file on the other side too, where it was scrolled to here.
+// Opens the tab's file on the other side too, where it was scrolled to here. A
+// running web build is there once, so it moves.
 const splitTab = (key: string, group = layout.focused): void => {
+  if (openFiles.get(key)?.kind === 'web') { moveTab(key, group, layout.groups.length > 1 ? 1 - group : 1); return; }
   const source = groupViews[group];
   const state = source?.shown === key && source.editor.getModel() ? source.editor.saveViewState() : source?.viewStates.get(key);
   const closed = layout.split(key, group);
@@ -3633,29 +3652,36 @@ const profileProject = async (): Promise<void> => {
   });
 };
 
-// Run > Run in Browser: built with Emscripten and opened in the browser
+// The web build in its tab, in front of the side that has it or, new, of the one
+// being worked in. What it prints goes with the run that built it.
+const showWebApp = (app: NonNullable<GlistWebRun['app']>, run: OutputRun): void => {
+  const open = openFiles.get(webAppKey);
+  const tab: WebAppTab = open?.kind === 'web' ? open : { kind: 'web', path: webAppKey, name: app.name, page: createWebAppPage(), version: 0 };
+  openFiles.set(webAppKey, tab);
+  tab.name = app.name;
+  Object.assign(tab.page, { name: app.name, url: app.url });
+  tab.version += 1;
+  activateFile(webAppKey, layout.groupsWith(webAppKey)[0] ?? layout.focused, 'keep');
+  tab.page.start(app.tab, (text) => appendOutput(text, 'normal', run));
+};
+
+// Run > Run Web Version: built with Emscripten and shown in a tab
 // (web-build.ts). Emscripten or gipWebGL missing, a notice installs it and
 // runs again.
-const runInBrowser = async (): Promise<void> => {
+const runWeb = async (): Promise<void> => {
   if (!activeProject || isRunRunning || isBuildRunning || isStarting) return;
   await whileStarting(async () => {
     if (!(await saveProjectFiles())) return;
     showPanel('output');
     const run = outputHistory.begin('web');
     buildLog = '';
-    const result = await window.glistAPI.runInBrowser();
+    const result = await window.glistAPI.runWeb();
     void reloadOpenFiles();
     appendOutput(result.message, result.success ? 'success' : 'error', run);
     outputHistory.finish(run, result.success ? 'succeeded' : run.stopRequested ? 'stopped' : 'failed');
-    if (result.success && result.url) {
-      const { url } = result;
-      window.open(url, '_blank');
-      notify({ text: result.message, kind: 'success', actions: [{ label: t('openInBrowser'), run: () => { window.open(url, '_blank'); } }] });
-    } else if (result.missingEmscripten || result.missingPlugin) {
-      noticeWebNeeds(result, () => { void runInBrowser(); });
-    } else {
-      noticeBuildFailed(result);
-    }
+    if (result.app) showWebApp(result.app, run);
+    else if (result.missingEmscripten || result.missingPlugin) noticeWebNeeds(result, () => { void runWeb(); });
+    else noticeBuildFailed(result);
   });
 };
 
@@ -3866,7 +3892,7 @@ const configureMenus = (): void => {
         item(t('profileWithTracy'), () => { void profileProject(); }, {
           disabled: !activeProject || isRunRunning || isBuildRunning || isStarting || !targetPicker.runnable,
         }),
-        item(t('runInBrowser'), () => { void runInBrowser(); }, {
+        item(t('runWeb'), () => { void runWeb(); }, {
           disabled: !activeProject || isRunRunning || isBuildRunning || isStarting,
         }),
         item(t('exportMenu'), () => { void exportDialog.show(); }, {

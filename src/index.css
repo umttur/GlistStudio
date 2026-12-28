@@ -932,6 +932,13 @@ html[data-kind="light"] .settings-tab.active { background: var(--ui-raised); }
 .readme-view { position: absolute; inset: 0; overflow: auto; padding: 24px 32px 48px; color: var(--ui-fg); background: var(--ui-bg); }
 .readme-view[hidden] { display: none; }
 .readme-status { color: var(--ui-fg-muted); }
+/* A web build running in a tab (web-app-page.ts): what it is served as and its buttons, and the app beneath. */
+.web-app { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.web-app-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--ui-border); background: var(--ui-bg); }
+.web-app-address { flex: 1; min-width: 0; overflow: hidden; color: var(--ui-fg-muted); font: var(--font-code-size) var(--font-code); text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.web-app-stage { position: relative; flex: 1; min-height: 0; background: #000; }
+.web-app-frame { display: block; width: 100%; height: 100%; border: 0; }
+.pointer-held .web-app-frame { pointer-events: none; }
 /* An image file: fitted to the tab, or at its own size after a click, on a
    checkerboard where it is see-through, with its size beneath. */
 .image-stage { position: absolute; inset: 0 0 28px; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 16px; }
