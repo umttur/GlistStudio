@@ -566,6 +566,26 @@ interface GlistWebRun extends GlistProcessResult {
   missingPlugin?: 'gipWebGL' | 'gipAndroid' | 'gipIOS';
 }
 
+// Share Online (web-share.ts): the web build open to anyone with its link.
+interface GlistShare {
+  status: 'off' | 'starting' | 'on';
+  // The app's name.
+  name?: string;
+  // Starting: what is being done, and how much of a download has arrived, of 1.
+  step?: 'download' | 'connect' | 'open';
+  progress?: number;
+  // On: the link, whether the connection behind it stands, and whether this
+  // computer has opened it and found the app.
+  url?: string;
+  connected?: boolean;
+  reached?: boolean;
+  // Off, but not because it was asked to be: why, and what the program said.
+  problem?: string;
+  detail?: string;
+  // Off: the bytes the first share has to download; none once it has.
+  download?: number;
+}
+
 // Microsoft Defender and the Glist folder (defender.ts), on Windows only.
 interface GlistAntivirus {
   // The Glist folder, with the engine, the projects and the compiler in it.
@@ -1028,6 +1048,10 @@ interface Window {
     runWeb(): Promise<GlistWebRun>;
     // The app's: ends the process of a web build that hangs in its tab (web-app-page.ts).
     endWebApp(): Promise<void>;
+    // Share Online: the last web build, until stopped, another project opens or the window closes.
+    shareState(): Promise<GlistShare>;
+    startShare(): Promise<void>;
+    stopShare(): Promise<void>;
     // Emscripten into Glist Studio's folder, its output in the Output panel.
     installEmscripten(): Promise<GlistProcessResult>;
     // Run > Export: the open project's settings, saved ones or a guess from its CMakeLists.txt.
@@ -1182,6 +1206,7 @@ interface Window {
     onBuildStatus(callback: (status: { running: boolean; label: string }) => void): () => void;
     onConfigured(callback: (result: GlistProcessResult) => void): () => void;
     onRunOutput(callback: (text: string) => void): () => void;
+    onShare(callback: (share: GlistShare) => void): () => void;
     onRunStatus(callback: (status: { running: boolean; exitCode?: number }) => void): () => void;
     onClangdMessage(callback: (message: unknown) => void): () => void;
     onClangdStatus(callback: (status: GlistClangdStatus) => void): () => void;
