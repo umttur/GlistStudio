@@ -129,13 +129,13 @@ try {
     try {
       const home = path.join(root, 'home');
       const viewer = { file: 'linux-9.9.9.zip', sha256, size: archive.length, program: 'tracy-profiler-x86_64.AppImage' };
-      const percents = [];
+      const told = [];
       assert.equal(installedTracy(home, '9.9.9', viewer), null);
-      const program = await installTracy(home, '9.9.9', (percent) => percents.push(percent), base, viewer);
+      const program = await installTracy(home, '9.9.9', (progress) => told.push(progress), base, viewer);
       assert.equal(program, path.join(home, 'tracy', '9.9.9', 'tracy-profiler-x86_64.AppImage'));
       assert.equal(installedTracy(home, '9.9.9', viewer), program);
       if (process.platform !== 'win32') assert.equal(statSync(program).mode & 0o777, 0o755, 'runnable');
-      assert.equal(percents.at(-1), 100);
+      assert.deepEqual(told.slice(-2), [{ part: 1, received: archive.length, total: archive.length, name: undefined }, { unpacking: true }]);
       assert.deepEqual(readdirSync(path.join(home, 'tracy')), ['9.9.9'], 'the download and the staging folder gone');
       assert.equal(await installTracy(home, '9.9.9', () => undefined, base, viewer), program);
       assert.deepEqual(asked, ['/v9.9.9/linux-9.9.9.zip'], 'downloaded once');

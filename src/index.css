@@ -781,12 +781,25 @@ html[data-kind="light"] .settings-tab.active { background: var(--ui-raised); }
 #glist-install-dialog { width: min(760px, calc((100vw - 32px) / var(--page-zoom, 1))); }
 .glist-install-location { margin: 10px 0 0; color: var(--ui-fg-strong); font-family: var(--font-code); font-size: var(--font-code-size); }
 .glist-install-step { margin: 0 0 8px; color: var(--ui-fg-strong); }
-.glist-install-bar { width: 100%; height: 6px; accent-color: var(--ui-accent); }
+.glist-install-bar { width: 100%; height: 6px; }
+/* A bar drawn in the theme's colors: the browser's own has a track for light pages. */
+.glist-install-bar, .notice-bar, .share-progress { overflow: hidden; border: 0; border-radius: 3px; background: var(--ui-border-strong); appearance: none; }
+.glist-install-bar::-webkit-progress-bar, .notice-bar::-webkit-progress-bar, .share-progress::-webkit-progress-bar { background: transparent; }
+.glist-install-bar::-webkit-progress-value, .notice-bar::-webkit-progress-value, .share-progress::-webkit-progress-value { border-radius: 3px; background: var(--ui-accent); transition: width 0.2s; }
+.glist-install-bar:indeterminate, .notice-bar:indeterminate, .share-progress:indeterminate { background: linear-gradient(90deg, transparent 0 35%, var(--ui-accent) 35% 65%, transparent 65%) 0 0 / 200% 100% var(--ui-border-strong); animation: bar-moves 1.6s linear infinite; }
+@keyframes bar-moves { from { background-position: 130% 0; } to { background-position: -70% 0; } }
+@media (prefers-reduced-motion: reduce) { .glist-install-bar:indeterminate, .notice-bar:indeterminate, .share-progress:indeterminate { background-position: 50% 0; animation: none; } }
 .install-terminal { height: calc(260px / var(--page-zoom, 1)); margin-top: 10px; border: 1px solid var(--ui-border-strong); border-radius: 4px; overflow: hidden; }
 .glist-install-result { margin: 10px 0 0; color: var(--ansi-green); }
 .glist-install-result.failed { color: var(--ui-danger); }
 .scale-row { display: flex; align-items: center; gap: 8px; }
-.studio-dialog .scale-row input[type="range"] { flex: 1; height: 24px; padding: 0; border: 0; background: transparent; accent-color: var(--ui-accent); cursor: pointer; }
+.studio-dialog .scale-row input[type="range"] { flex: 1; height: 24px; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; appearance: none; }
+/* As the bars above, filled up to the thumb; --part is set with the value. */
+.scale-row input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(var(--ui-accent) 0 0) 0 0 / calc(7px + var(--part, 0) * (100% - 14px)) 100% no-repeat var(--ui-border-strong); }
+.scale-row input::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -5px; border: 0; border-radius: 50%; background: var(--ui-accent); appearance: none; }
+.scale-row input:hover::-webkit-slider-thumb { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-accent) 28%, transparent); }
+.studio-dialog .scale-row input:focus-visible { outline: none; }
+.scale-row input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--ui-raised), 0 0 0 4px var(--ui-accent); }
 .scale-step { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; padding: 0; border: 1px solid var(--ui-border-strong); border-radius: 4px; color: var(--ui-fg); background: var(--ui-hover); cursor: pointer; }
 .scale-step:hover:not(:disabled) { color: var(--ui-fg-strong); background: var(--ui-hover-strong); }
 .scale-step:disabled { cursor: default; opacity: .4; }
@@ -962,7 +975,7 @@ html[data-kind="light"] .settings-tab.active { background: var(--ui-raised); }
 .share-steps .now .share-mark { border-color: var(--ui-accent); border-right-color: transparent; animation: share-turn 0.9s linear infinite; }
 @keyframes share-turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .share-steps .now .share-mark { animation: none; } }
-.share-progress { width: 140px; height: 5px; margin-left: auto; accent-color: var(--ui-accent); }
+.share-progress { width: 140px; height: 5px; margin-left: auto; }
 .share-dot { width: 11px; height: 11px; flex: none; border-radius: 50%; background: var(--ui-success); }
 .share-dot.lost { background: var(--ui-warning); }
 .share-link { display: flex; width: 100%; gap: 8px; }
@@ -1422,6 +1435,8 @@ html[data-kind="light"] .monaco-editor { --blame-bar: 0.62 0.13; --blame-lift: 0
 .notice.error .notice-icon { color: var(--ui-danger); }
 .notice-text { margin: 0; color: var(--ui-fg-strong); line-height: 1.4; }
 .notice-detail { margin: 4px 0 0; color: var(--ui-fg-muted); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.notice-bar { display: block; width: 100%; height: 5px; margin: 8px 0 6px; }
+.notice.working .notice-detail { font-variant-numeric: tabular-nums; }
 .notice-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .notice-actions button { height: 24px; padding: 0 9px; border: 1px solid var(--ui-border-strong); border-radius: 4px; color: var(--ui-fg); background: var(--ui-hover); font-size: 11px; cursor: pointer; }
 .notice-actions button:first-child { border-color: var(--ui-accent); color: var(--ui-on-accent); background: var(--ui-accent); }

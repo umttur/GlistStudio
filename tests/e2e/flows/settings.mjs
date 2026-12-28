@@ -28,6 +28,17 @@ await e2e({
   t.check('Settings too', await page.locator('.settings-tab[data-page="editor"]').innerText() === 'Düzenleyici', await page.locator('.settings-tab[data-page="editor"]').innerText());
   await t.choose('#settings-language + .select-button', 'English');
   await t.eventually('and back to English', () => page.locator('.menu-button[data-menu="file"]').innerText(), (text) => text === 'File');
+  // The scale's slider is filled up to its thumb, also before it is let go.
+  const slider = page.locator('#settings-scale');
+  const filled = () => slider.evaluate((input) => Math.abs(Number(input.style.getPropertyValue('--part')) - input.value / input.max) < 0.001 && Number(input.value));
+  const at = await filled();
+  const box = await slider.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2, { steps: 3 });
+  t.check('the scale\'s slider fills as it is dragged', at !== false && await filled() > at, [at, await filled()]);
+  await page.mouse.move(box.x + box.width * (at / 11), box.y + box.height / 2, { steps: 3 });
+  await page.mouse.up();
   t.check('General keeps Graphics hidden in the browser build', await page.locator('#graphics-settings').isHidden());
   await close();
 

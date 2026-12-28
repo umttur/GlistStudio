@@ -1,3 +1,4 @@
+import { withDownload } from './download-notice';
 import { notify } from './notifications';
 import { t } from './localization';
 
@@ -41,11 +42,12 @@ export const installProfiler = async (): Promise<boolean> => {
   installing = true;
   const install = button();
   if (install) install.disabled = true;
-  const stop = window.glistAPI.onProfilerInstall((percent) => {
+  const stop = window.glistAPI.onDownload(({ id, part = 1 }) => {
     const line = state();
-    if (line) line.textContent = t('installingProfiler').replace('{percent}', String(percent));
+    if (id === 'profiler' && line) line.textContent = t('installingProfiler').replace('{percent}', String(Math.floor(part * 100)));
   });
-  const result = await window.glistAPI.installProfiler().catch((error: Error) => ({ success: false, message: error.message }));
+  const result = await withDownload('profiler', t('progressInstalling').replace('{name}', 'Tracy'), () => window.glistAPI.installProfiler())
+    .catch((error: Error) => ({ success: false, message: error.message }));
   stop();
   installing = false;
   if (install) install.disabled = false;

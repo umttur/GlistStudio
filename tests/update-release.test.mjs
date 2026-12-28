@@ -225,9 +225,11 @@ try {
     await new Promise((resolve) => { setTimeout(resolve, 400); });
     assert.equal(readFileSync(path.join(bundle, 'Contents', 'MacOS', 'gliststudio'), 'utf8'), '0.0.2', 'not while the app runs');
     await new Promise((resolve) => { running.once('exit', resolve); });
-    const swapped = () => readFileSync(path.join(bundle, 'Contents', 'MacOS', 'gliststudio'), 'utf8') === '0.0.3';
+    const program = path.join(bundle, 'Contents', 'MacOS', 'gliststudio');
+    // The old app goes last, once the new one is in place.
+    const swapped = () => existsSync(program) && readFileSync(program, 'utf8') === '0.0.3' && !existsSync(`${bundle}.previous`);
     for (let tries = 0; tries < 50 && !swapped(); tries += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
-    assert.ok(swapped(), 'the new app is in place');
+    assert.equal(readFileSync(program, 'utf8'), '0.0.3', 'the new app is in place');
     assert.equal(existsSync(staged), false);
     assert.equal(existsSync(`${bundle}.previous`), false, 'the old app is removed');
 

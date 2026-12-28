@@ -31,6 +31,7 @@ import { mediaType, type MediaSource } from './media';
 import { readAudioFacts } from './media-serve';
 import { WindowDatabases, type DatabaseChannel } from './database-client';
 import { diffDatabase, fileStamp } from './database-diff';
+import { readEmsdkProgress, steadily, type TellProgress } from './download-progress';
 import { gatherModel, modelBytes } from './model-files';
 import { modelType } from './models';
 import { installedProgram, installProgram, removeProgram } from './pinned-program';
@@ -142,6 +143,8 @@ let runProcess: ChildProcessWithoutNullStreams | null = null;
 export const initializeStudio = (studioHost: StudioHost): void => { host = studioHost; };
 
 const sendToRenderer = (channel: string, payload: unknown): void => host.send(channel, payload);
+// How far a download is, for its notice (download-notice.ts), by the id it has there.
+const tellDownload = (id: string): TellProgress => steadily((progress) => sendToRenderer('download:progress', { id, ...progress }));
 
 const requireProjectRoot = (): string => {
   if (!activeProjectRoot) throw new Error(msg('noProject'));
@@ -1204,7 +1207,7 @@ const installProfiler = async (): Promise<ProcessResult> => {
   if (installingProfiler) return { success: false, message: msg('profilerInstalling') };
   installingProfiler = true;
   try {
-    await installTracy(studioHome(), version, (percent) => sendToRenderer('profiler:install-output', percent));
+    await installTracy(studioHome(), version, tellDownload('profiler'));
     return { success: true, message: msg('profilerInstalled').replace('{version}', version) };
   } catch (error) {
     return { success: false, message: error instanceof Error ? error.message : String(error) };
@@ -1641,6 +1644,9 @@ const installEmscripten = async (): Promise<ProcessResult> => {
   const folder = studioEmsdk();
   const toolchain = resolveToolchain(activeProjectRoot ?? projectsDirectory());
   const emsdk = path.join(folder, process.platform === 'win32' ? 'emsdk.bat' : 'emsdk');
+  const progress = readEmsdkProgress(tellDownload('emscripten'));
+  // Its installer, in Python, would hold back which file it is at until long after.
+  const unbuffered = { ...toolchain, environment: { ...toolchain.environment, PYTHONUNBUFFERED: '1' } };
   sendToRenderer('build:status', { running: true, label: msg('installingEmscripten') });
   try {
     if (!existsSync(emsdk)) {
@@ -1650,7 +1656,7 @@ const installEmscripten = async (): Promise<ProcessResult> => {
       if (cloned !== 0) return { success: false, message: msg('emscriptenInstallFailed') };
     }
     for (const step of ['install', 'activate']) {
-      const code = await runBuildCommand(emsdk, [step, emscriptenVersion], folder, toolchain);
+      const code = await runBuildCommand(emsdk, [step, emscriptenVersion], folder, unbuffered, (text) => { progress(text); return text; });
       if (code !== 0) return { success: false, message: msg('emscriptenInstallFailed') };
     }
     return { success: true, message: msg('emscriptenInstalled').replace('{version}', emscriptenVersion) };
@@ -2419,7 +2425,7 @@ const installDebuggerFromSettings = async (again?: unknown): Promise<ProcessResu
   installingDebugger = true;
   try {
     if (again === true) await removeDebugger(studioHome());
-    await installDebugger(studioHome(), (text) => sendToRenderer('debugger:install-output', text));
+    await installDebugger(studioHome(), tellDownload('debugger'));
     return { success: true, message: msg('debuggerInstalled') };
   } catch (error) {
     return { success: false, message: `${msg('debuggerInstallFailed')}: ${error instanceof Error ? error.message : String(error)}` };
@@ -2436,7 +2442,7 @@ const installAgentFromSettings = async (agent: unknown): Promise<ProcessResult> 
   installingAgent = true;
   const report = (text: string): void => sendToRenderer('agent:install', text);
   try {
-    await installAgent(agent, agentPlaces(processEnvironment(resolveToolchain(terminalDirectory()))), report, { downloading: msg('agentDownloading'), installing: msg('agentInstallingPackage') });
+    await installAgent(agent, agentPlaces(processEnvironment(resolveToolchain(terminalDirectory()))), report, { downloading: msg('agentDownloading'), installing: msg('agentInstallingPackage') }, tellDownload('agent'));
     return { success: true, message: msg('agentInstalled') };
   } catch (error) {
     return { success: false, message: `${msg('agentInstallFailed')}: ${error instanceof Error ? error.message : String(error)}` };
@@ -2452,6 +2458,7 @@ const plugins = createPluginService({
   projectCmake: () => (activeProjectRoot ? path.join(activeProjectRoot, 'CMakeLists.txt') : null),
   environment: () => processEnvironment(resolveToolchain(activeProjectRoot ?? projectsDirectory())),
   report: (entry) => sendToRenderer('git:console', entry),
+  download: (name) => tellDownload(`git:${name}`),
   language: () => language,
   isProtected: (folder, remote, branch) => git.protects(folder, remote, branch),
   home: studioHome,
@@ -2499,6 +2506,7 @@ const engineCheckouts = createCheckouts({
   isProtected: (folder, remote, branch) => git.protects(folder, remote, branch),
   isForkOf: githubForks('https://api.github.com'),
   language: () => language,
+  download: (name) => tellDownload(`git:${name}`),
 });
 const engineCheckout = async (refresh?: unknown): Promise<GlistEngineCheckout> => {
   const folder = engineFolder();
