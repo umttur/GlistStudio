@@ -6,7 +6,7 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-  appImagesLeftBeside, assetFor, download, feedTags, heldBack, installMacApp, isNewer, keptAppImage, latestTag, newerRelease, releaseAt, releases, replaceAppImage,
+  appImagesLeftBeside, assetFor, download, feedTags, heldBack, installMacApp, isNewer, keptAppImage, latestTag, newerRelease, releaseAt, releaseOf, releases, replaceAppImage,
   rollbackChoices, squirrelPackageVersion, squirrelPrefers, squirrelVersion, stagedAppImage, stageKeptMacApp, stageMacApp,
 } from '../src/update-release.ts';
 
@@ -71,6 +71,9 @@ const server = http.createServer((request, response) => {
   } else if (request.url === '/api/repos/owner/repo/releases/tags/v0.0.5-dev.12') {
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify({ tag_name: 'v0.0.5-dev.12', html_url: `${base}/owner/repo/releases/tag/v0.0.5-dev.12`, assets: [] }));
+  } else if (request.url === '/api/repos/owner/repo/releases/tags/v26.2') {
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({ tag_name: 'v26.2', html_url: `${base}/owner/repo/releases/tag/v26.2`, assets: [] }));
   } else if (request.url === '/api/repos/owner/repo/releases/tags/v0.0.3') {
     response.writeHead(200, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify({
@@ -102,6 +105,14 @@ try {
   assert.equal((await newerRelease(source, '0.0.4', true))?.version, '0.0.5-dev.12');
   assert.equal((await newerRelease(source, '0.0.2', false))?.version, '0.0.3', 'without previews, the latest published release');
   assert.equal(await newerRelease(source, '0.0.3', false), null, 'up to date');
+  // A release tagged with two numbers is the version its app says it is.
+  latest = 'v26.2';
+  assert.equal((await newerRelease(source, '26.1.0', false))?.version, '26.2.0');
+  assert.equal(await newerRelease(source, '26.2.0', false), null);
+  latest = 'v0.0.3';
+  assert.equal((await releaseOf(source, '26.2.0'))?.version, '26.2.0', 'found by its version too');
+  assert.equal((await releaseOf(source, '0.0.3'))?.version, '0.0.3');
+  assert.equal(await releaseOf(source, '26.3.0'), null);
   assert.equal(await newerRelease(source, '0.0.5-dev.12', true), null, 'nothing newer than this but the draft');
   latest = '';
   assert.equal(await latestTag(source), null, 'no published release yet');

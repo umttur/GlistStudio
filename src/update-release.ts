@@ -97,6 +97,10 @@ export const feedTags = async (source: ReleaseSource): Promise<string[]> => {
   return [...new Set(tags)].sort((left, right) => (isNewer(left, right) ? -1 : isNewer(right, left) ? 1 : 0));
 };
 
+// The version of the app a tag's build makes: 26.2.0 for v26.2, as release.yml
+// has it. The app, its bundle and the folders it is kept in all go by that.
+export const versionOf = (tag: string): string => tag.replace(/^v/, '').replace(/^\d+\.\d+$/, '$&.0');
+
 // A release as the API shows it, or null for one it does not show to everyone:
 // a draft, which a version tag's build makes before someone publishes it.
 export const releaseAt = async (source: ReleaseSource, tag: string): Promise<Release | null> => {
@@ -108,6 +112,12 @@ export const releaseAt = async (source: ReleaseSource, tag: string): Promise<Rel
   return fromApi(await response.json() as ApiRelease);
 };
 
+// The release of a version, whichever way its tag was written: v26.2.0 or v26.2.
+export const releaseOf = async (source: ReleaseSource, version: string): Promise<Release | null> => {
+  const short = /^\d+\.\d+(?=\.0$)/.exec(version)?.[0];
+  return await releaseAt(source, `v${version}`) ?? (short ? releaseAt(source, `v${short}`) : null);
+};
+
 interface ApiRelease {
   tag_name: string;
   html_url: string;
@@ -115,7 +125,7 @@ interface ApiRelease {
   assets?: Array<{ name: string; browser_download_url: string; digest?: string | null; size: number }>;
 }
 const fromApi = (release: ApiRelease): Release => ({
-  version: release.tag_name.replace(/^v/, ''),
+  version: versionOf(release.tag_name),
   page: release.html_url,
   preview: Boolean(release.prerelease),
   assets: (release.assets ?? []).map((asset) => ({
