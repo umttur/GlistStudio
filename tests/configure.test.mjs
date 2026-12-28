@@ -121,6 +121,17 @@ add_custom_target(Step COMMAND \${CMAKE_COMMAND} -E echo step)\n`);
     ['Step', 'utility', 'project', false], ['Tool', 'executable', 'project', false],
   ]);
   assert.equal(targets.find((target) => target.name === 'Tool').artifact, path.join(multi, '_build', 'Release', 'Tool'));
+  // Opened with the folder's name in another case, which macOS and Windows take for the same
+  // folder, a project is the one the disk has: CMake answers with that name, by which the app is told.
+  const otherwise = path.join(root, 'MyGlistApps', 'multi');
+  if (existsSync(otherwise)) {
+    const opened = await openProjectAt(otherwise);
+    assert.equal(path.basename(opened.root), 'Multi');
+    assert.equal(path.basename(path.dirname(opened.root)), 'myglistapps');
+    assert.equal((await studio.listTargets())[0].app, true);
+    assert.equal((await studio.listProjects()).filter((project) => /multi$/i.test(project.root)).length, 1, 'and listed once');
+    await openProjectAt(multi);
+  }
   // Only the chosen target is built, and Run starts its program.
   await studio.setTarget('Tool');
   sent.length = 0;

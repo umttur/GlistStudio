@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { EditorLayout } from '../src/editor-layout.ts';
+import { followSpelling } from '../src/project-session.ts';
 
 // The editor's tabs on each side. Run with jiti.
 const tabs = (layout) => layout.groups.map((group) => `${group.tabs.join(' ')}${group.active ? ` [${group.active}]` : ''}`);
@@ -200,5 +201,21 @@ assert.deepEqual(saved.keptGroups(), [{ tabs: ['a.cpp', 'b.cpp', 'c.cpp'], activ
 saved.clear();
 saved.open('g.cpp', 0, true);
 assert.deepEqual(saved.keptGroups(), [{ tabs: [], active: null }], 'only a transient tab: nothing');
+
+// What a project left under its folder's name in another case is found under the right one.
+const items = new Map([
+  ['glist-studio-session:/Users/me/dev/App', '{"groups":[{"tabs":["/Users/me/dev/App/src/a.cpp"]}]}'],
+  ['glist-studio-breakpoints:/Users/me/dev/App', '["old"]'], ['glist-studio-breakpoints:/Users/me/Dev/App', '["new"]'],
+  ['glist-studio-session:/Users/me/dev/App2', 'another'], ['glist-studio-language', 'en'],
+]);
+const storage = {
+  get length() { return items.size; }, key: (index) => [...items.keys()][index] ?? null,
+  getItem: (key) => items.get(key) ?? null, setItem: (key, value) => items.set(key, value), removeItem: (key) => items.delete(key),
+};
+followSpelling('/Users/me/Dev/App', storage);
+assert.deepEqual(Object.fromEntries(items), {
+  'glist-studio-session:/Users/me/Dev/App': '{"groups":[{"tabs":["/Users/me/Dev/App/src/a.cpp"]}]}',
+  'glist-studio-breakpoints:/Users/me/Dev/App': '["new"]', 'glist-studio-session:/Users/me/dev/App2': 'another', 'glist-studio-language': 'en',
+});
 
 console.log('Editor layout tests passed.');
