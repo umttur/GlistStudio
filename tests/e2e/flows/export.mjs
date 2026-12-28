@@ -126,7 +126,8 @@ done
   await dismiss();
   await opened();
   await field('go').click();
-  await t.eventually('with them, it exports with the test key', notices, (texts) => texts.some((text) => /Oyun 1\.2 test\.apk.*test key/s.test(text)), 30000);
+  const after = page.locator('.exported-page');
+  await t.eventually('with them, it exports with the test key, and a tab says what for', () => after.innerText({ timeout: 1000 }).catch(() => ''), (text) => /Oyun 1\.2 test\.apk.*test key/s.test(text), 30000);
   t.check('where exports go', fs.existsSync(path.join(root, '_export', 'Android', 'Şarkı & Oyun 1.2 test.apk')));
   t.check('through a project of its own', fs.readFileSync(given, 'utf8').startsWith(`${path.join(root, '_build', 'Android')}|`));
   t.check('with the icon', fs.existsSync(path.join(root, '_build', 'Android', 'app', 'res', 'mipmap-xxxhdpi', 'ic_launcher.png'))
@@ -148,13 +149,15 @@ done
   await t.eventually('a new key is made in the Glist folder', () => field('key-file').inputValue(), (value) => value === key);
   await page.screenshot({ path: path.join(artifacts, 'key.png') });
   await field('go').click();
-  await t.eventually('and the app signed with it', notices, (texts) => texts.some((text) => /Oyun 1\.2\.aab.*signed with your key/s.test(text)), 30000);
+  await t.eventually('and the app signed with it', () => after.innerText(), (text) => /Oyun 1\.2\.aab.*signed with your key/s.test(text), 30000);
+  t.check('which the tab says to keep', (await after.innerText()).includes(key));
   t.check('Gradle is given the key and its password', fs.readFileSync(given, 'utf8').includes(`bundleRelease|${key}|upload|correct horse`));
   t.check('the password is not in the output', !(await page.locator('#output').innerText()).includes('correct horse'));
   t.check('nor kept anywhere', !fs.readFileSync(path.join(root, 'export.json'), 'utf8').includes('correct horse')
     && !(await page.evaluate(() => JSON.stringify(window.localStorage))).includes('correct horse'));
   await dismiss();
   await opened();
+  t.check('that Google Play had this build number is noticed', /Build 7 was already/.test(await field('build-used').innerText()));
   t.check('the key is remembered, its password asked again', await field('key-file').inputValue() === key && await field('key-password').inputValue() === '');
 
   // ---- For iOS, which only a Mac exports for

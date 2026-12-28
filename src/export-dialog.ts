@@ -1,3 +1,4 @@
+import type { ExportChoice } from './exported-page';
 import { t } from './localization';
 
 // Run > Export's dialog: what to export for, and what the app is called and
@@ -53,8 +54,12 @@ const remember = (key: string, value: object): void => {
 };
 
 export type ExportRequest = Parameters<typeof window.glistAPI.exportProject>;
+// What to have chosen when it opens, rather than what was chosen last.
+export interface ExportPreset extends ExportChoice { target: GlistExportTarget }
 
-export const setUpExport = (projectRoot: () => string, go: (...request: ExportRequest) => void): { show(): Promise<void> } => {
+export const setUpExport = (
+  projectRoot: () => string, go: (...request: ExportRequest) => void, showLast: (made: GlistExported) => void,
+): { show(preset?: ExportPreset): Promise<void> } => {
   const dialog = part<HTMLDialogElement>('dialog');
   const form = part<HTMLFormElement>('form');
   const [name, id, version, build, isConsole] = ['name', 'id', 'version', 'build', 'console'].map((each) => part<HTMLInputElement>(each));
@@ -73,13 +78,21 @@ export const setUpExport = (projectRoot: () => string, go: (...request: ExportRe
   const signing = part<HTMLSelectElement>('signing');
   const ownKey = part<HTMLFieldSetElement>('own-key');
   const [keyFile, keyAlias, keyPassword, keyOwnPassword, keyPicker] = ['key-file', 'key-alias', 'key-password', 'key-own-password', 'key-picker'].map((each) => part<HTMLInputElement>(each));
+  const [last, buildHint, nextBuild] = ['last', 'build-hint', 'next-build'].map((each) => part<HTMLButtonElement>(each));
   let system: GlistExportState['system'] = 'Windows';
+  let before: Pick<GlistExportState, 'last' | 'stores'> = { last: null, stores: {} };
   let picture: HTMLImageElement | null = null;
   // Chosen here and not saved yet.
   let changed = false;
   let busy = false;
 
   const target = (): GlistExportTarget => (form.querySelector<HTMLInputElement>('input[name="export-target"]:checked')?.value ?? 'desktop') as GlistExportTarget;
+  // Stores take a build number once: Apple's for each version, Google's for good.
+  const usedBuild = (): number | null => {
+    const used = target() === 'ios' && iosFor.value === 'store' ? before.stores.ios : target() === 'android' && signing.value === 'own' ? before.stores.android : undefined;
+    if (!used || (target() === 'ios' && used.version !== version.value.trim())) return null;
+    return Number(build.value) <= used.build ? used.build : null;
+  };
   const describe = (): void => {
     part('system').textContent = system;
     part('hint').textContent = { web: t('exportWebHint'), android: t('exportAndroidHint'), ios: t('exportIosHint'), desktop: t('exportHereHint').replace('{system}', system) }[target()];
@@ -88,6 +101,14 @@ export const setUpExport = (projectRoot: () => string, go: (...request: ExportRe
     dialog.querySelectorAll<HTMLElement>('.export-android').forEach((each) => { each.hidden = target() !== 'android'; });
     part('key').hidden = target() !== 'android';
     part('apple').hidden = target() !== 'ios';
+    part('ios-hint').textContent = t(({ simulator: 'exportSimulatorHint', devices: 'exportDevicesHint', store: 'exportStoreHint' } as const)[iosFor.value as GlistAppleExport['for']]);
+    part('signing-hint').textContent = t(signing.value === 'own' ? 'exportOwnKeyHint' : 'exportTestKeyHint');
+    const used = usedBuild();
+    part('build-used').hidden = used === null;
+    if (used !== null) {
+      buildHint.textContent = t('exportBuildUsed').replace('{build}', String(used));
+      nextBuild.textContent = t('exportBuildNext').replace('{next}', String(used + 1));
+    }
     // Fields that do not show are not asked for either.
     const shows = (fields: HTMLFieldSetElement, show: boolean): void => { fields.hidden = !show; fields.disabled = !show; };
     shows(ownKey, target() === 'android' && signing.value === 'own');
@@ -145,6 +166,16 @@ export const setUpExport = (projectRoot: () => string, go: (...request: ExportRe
   };
 
   form.addEventListener('change', describe);
+  [version, build].forEach((field) => field.addEventListener('input', describe));
+  nextBuild.addEventListener('click', () => {
+    build.value = String((usedBuild() ?? Number(build.value)) + 1);
+    describe();
+    build.focus();
+  });
+  last.addEventListener('click', () => {
+    dialog.close();
+    if (before.last) showLast(before.last);
+  });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     void save().then((saved) => {
@@ -204,16 +235,22 @@ export const setUpExport = (projectRoot: () => string, go: (...request: ExportRe
   });
 
   return {
-    show: async () => {
+    show: async (preset) => {
       say('');
       changed = false;
       setPicture(null);
       readSigning();
+      if (preset) {
+        form.querySelectorAll<HTMLInputElement>('input[name="export-target"]').forEach((radio) => { radio.checked = radio.value === preset.target; });
+        iosFor.value = preset.iosFor ?? iosFor.value;
+        signing.value = preset.signing ?? signing.value;
+      }
       let state: GlistExportState | null = null;
       try {
         state = await window.glistAPI.exportState();
         const { settings } = state;
         system = state.system;
+        before = state;
         // Apple's tools are for Macs only.
         part('ios').hidden = system !== 'macOS';
         name.value = settings.name;
@@ -235,6 +272,8 @@ export const setUpExport = (projectRoot: () => string, go: (...request: ExportRe
       }
       // Settings that cannot be read are not saved over.
       [part<HTMLButtonElement>('save'), part<HTMLButtonElement>('go')].forEach((button) => { button.disabled = !state; });
+      last.hidden = !state?.last;
+      last.textContent = t('exportLast').replace('{file}', () => state?.last?.files[0].split(/[\\/]/).pop() ?? '');
       describe();
       if (!dialog.open) dialog.showModal();
       name.focus();

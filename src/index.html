@@ -332,6 +332,7 @@
               <div><label for="export-version" data-i18n="exportVersion">Version</label><input id="export-version" type="text" autocomplete="off" spellcheck="false" required /></div>
               <div><label for="export-build" data-i18n="exportBuild">Build number</label><input id="export-build" type="number" min="1" max="2100000000" step="1" required /></div>
             </div>
+            <p id="export-build-used" class="dialog-hint" hidden><span id="export-build-hint"></span> <button type="button" id="export-next-build" class="link-button"></button></p>
             <label class="checkbox-row" id="export-console-row"><input id="export-console" type="checkbox" /><span data-i18n="exportConsole">A console app, without a window</span></label>
             <div id="export-phone" hidden>
               <div class="export-versions">
@@ -369,6 +370,7 @@
                 <option value="devices" data-i18n="exportDevices">My own iPhones and iPads</option>
                 <option value="store" data-i18n="exportStore">The App Store and TestFlight</option>
               </select>
+              <p id="export-ios-hint" class="dialog-hint"></p>
               <fieldset id="export-team-part" class="export-part" hidden disabled>
                 <label for="export-team" data-i18n="exportTeam">Team ID</label>
                 <input id="export-team" type="text" pattern="[A-Z0-9]{10}" maxlength="10" autocomplete="off" spellcheck="false" placeholder="A1B2C3D4E5" required />
@@ -381,6 +383,7 @@
                 <option value="test" data-i18n="exportTestKey">A test key, to try it on phones</option>
                 <option value="own" data-i18n="exportOwnKey">My own key, to publish it</option>
               </select>
+              <p id="export-signing-hint" class="dialog-hint"></p>
               <fieldset id="export-own-key" class="export-part" hidden disabled>
                 <label for="export-key-file" data-i18n="exportKeyFile">Key file</label>
                 <div class="export-key-file">
@@ -400,6 +403,7 @@
           </div>
           <p id="export-message" class="dialog-error" role="alert"></p>
           <div class="dialog-actions">
+            <button type="button" id="export-last" class="link-button" hidden></button>
             <button type="button" id="export-cancel" data-i18n="cancel">Cancel</button>
             <button type="button" id="export-save" data-i18n="save">Save</button>
             <button type="submit" id="export-go" class="primary" data-i18n="export">Export</button>

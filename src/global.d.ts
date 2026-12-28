@@ -225,6 +225,36 @@ interface GlistExportState {
   system: 'Windows' | 'macOS' | 'Linux';
   // The app's icon file, if it has one.
   icon: string | null;
+  // What was exported last, if its files are still there, and what for stores.
+  last: GlistExported | null;
+  stores: GlistStoreBuilds;
+}
+
+// What an export made, for the tab that says what to do with it (exported-page.ts).
+interface GlistExported {
+  // Android's by the key they are signed with: the one for testing, or one's own.
+  kind: 'desktop' | 'web' | 'simulator' | 'devices' | 'store' | 'android-test' | 'android-own';
+  name: string;
+  id: string;
+  version: string;
+  build: number;
+  // By their paths in the project: the app, then what goes to others or to a store.
+  files: string[];
+  // Where it was made, and the oldest system and the processor it runs on.
+  system: 'Windows' | 'macOS' | 'Linux';
+  minimum: string;
+  processor: string;
+  // The simulator it was started in.
+  simulator?: string;
+  // The file of the key it is signed with.
+  key?: string;
+  // Larger than itch.io takes for the browser.
+  large?: boolean;
+}
+// The last version and build number exported for each store.
+interface GlistStoreBuilds {
+  ios?: { version: string; build: number };
+  android?: { version: string; build: number };
 }
 
 // What a web build needs may be missing, as for Run Web Version, and Google's tools for Android or Apple's for iOS.
@@ -233,8 +263,8 @@ interface GlistExportResult extends GlistWebRun {
   missingXcode?: boolean;
   // There is an Xcode project of the app, which openInXcode() opens.
   xcode?: boolean;
-  // The archive, or the app when there is none, to show in its folder.
-  folder?: string;
+  // What was made.
+  made?: GlistExported;
   // The build failed, rather than what comes after it.
   unbuilt?: boolean;
 }
@@ -1063,6 +1093,10 @@ interface Window {
     exportProject(target: GlistExportTarget, icons: Record<number, string>, phone?: GlistPhoneExport): Promise<GlistExportResult>;
     // The Xcode project of the last export for iOS.
     openInXcode(): Promise<void>;
+    // The app made for the App Store, in Xcode's Organizer, which uploads it.
+    openArchive(): Promise<void>;
+    // The last export for Android, on every phone and emulator connected.
+    installOnPhone(): Promise<GlistProcessResult>;
     // A new key for the open project's app, in the Glist folder's keys folder; its file.
     createSigningKey(alias: string, password: string): Promise<string>;
     // Whether agents the Agent tab starts get Glist Engine's tools (agent-tools.ts); what is set now.

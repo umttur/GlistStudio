@@ -272,7 +272,7 @@ export interface IosPlace {
 }
 const filesFolder = (place: IosPlace): string => path.join(place.folder, 'app');
 export const iosBuildFolder = (place: IosPlace, purpose: Purpose): string => path.join(place.folder, kindOf(purpose));
-const archiveFolder = (place: IosPlace): string => path.join(place.folder, 'App.xcarchive');
+export const archiveFolder = (place: IosPlace): string => path.join(place.folder, 'App.xcarchive');
 const ipaFolder = (place: IosPlace): string => path.join(place.folder, 'ipa');
 
 export const writeIosFiles = (app: IosApp, place: IosPlace): Promise<void> => writeFiles(filesFolder(place), iosFiles(app), '');
