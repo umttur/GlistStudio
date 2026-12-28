@@ -793,7 +793,13 @@ html[data-kind="light"] .settings-tab.active { background: var(--ui-raised); }
 .glist-install-result { margin: 10px 0 0; color: var(--ansi-green); }
 .glist-install-result.failed { color: var(--ui-danger); }
 .scale-row { display: flex; align-items: center; gap: 8px; }
-.studio-dialog .scale-row input[type="range"] { flex: 1; height: 24px; padding: 0; border: 0; background: transparent; accent-color: var(--ui-accent); cursor: pointer; }
+.studio-dialog .scale-row input[type="range"] { flex: 1; height: 24px; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; appearance: none; }
+/* As the bars above, filled up to the thumb; --part is set with the value. */
+.scale-row input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(var(--ui-accent) 0 0) 0 0 / calc(7px + var(--part, 0) * (100% - 14px)) 100% no-repeat var(--ui-border-strong); }
+.scale-row input::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -5px; border: 0; border-radius: 50%; background: var(--ui-accent); appearance: none; }
+.scale-row input:hover::-webkit-slider-thumb { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-accent) 28%, transparent); }
+.studio-dialog .scale-row input:focus-visible { outline: none; }
+.scale-row input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--ui-raised), 0 0 0 4px var(--ui-accent); }
 .scale-step { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; padding: 0; border: 1px solid var(--ui-border-strong); border-radius: 4px; color: var(--ui-fg); background: var(--ui-hover); cursor: pointer; }
 .scale-step:hover:not(:disabled) { color: var(--ui-fg-strong); background: var(--ui-hover-strong); }
 .scale-step:disabled { cursor: default; opacity: .4; }

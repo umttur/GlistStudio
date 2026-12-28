@@ -522,9 +522,12 @@ const scaleReset = element<HTMLButtonElement>('#scale-reset');
 const zoomIndicator = element<HTMLButtonElement>('#zoom-indicator');
 scaleSlider.max = String(zoomLevels.length - 1);
 
+const fillScale = (): void => scaleSlider.style.setProperty('--part', String(Number(scaleSlider.value) / (zoomLevels.length - 1)));
+
 const showZoom = (): void => {
   const index = zoomLevels.findIndex((level) => level === zoomPercentage);
   scaleSlider.value = String(index);
+  fillScale();
   scaleSlider.setAttribute('aria-valuetext', percent(zoomPercentage));
   scaleValue.textContent = percent(zoomPercentage);
   scaleDown.disabled = index === 0;
@@ -588,7 +591,7 @@ const changeZoom = (direction: -1 | 1): void => {
 
 // A drag applies on release: zooming under the pointer would move the slider away from it.
 const sliderZoom = (): number => zoomLevels[Number(scaleSlider.value)] ?? defaultZoom;
-scaleSlider.addEventListener('input', () => { scaleValue.textContent = percent(sliderZoom()); });
+scaleSlider.addEventListener('input', () => { scaleValue.textContent = percent(sliderZoom()); fillScale(); });
 scaleSlider.addEventListener('change', () => setZoom(sliderZoom()));
 scaleDown.addEventListener('click', () => changeZoom(-1));
 scaleUp.addEventListener('click', () => changeZoom(1));
