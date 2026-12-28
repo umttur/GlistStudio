@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, promises as fs, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { downloadPinned } from './debugger-download';
+import { ofBytes, type TellProgress } from './download-progress';
 import pinned from './tracy-viewers.json';
 import { extractZip } from './zip-read';
 
@@ -47,7 +48,7 @@ export const installedTracy = (home: string, version: string, viewer = tracyView
 // which takes the real one's place only once it is complete. Other versions,
 // which other engines may want, stay.
 export const installTracy = async (
-  home: string, version: string, report: (percent: number) => void, base = tracyReleases, viewer = tracyViewerFor(version),
+  home: string, version: string, report: TellProgress, base = tracyReleases, viewer = tracyViewerFor(version),
 ): Promise<string> => {
   if (!viewer) throw new Error(`Tracy ${version} has no viewer for ${process.platform} ${process.arch}.`);
   const installed = installedTracy(home, version, viewer);
@@ -59,7 +60,8 @@ export const installTracy = async (
   await fs.rm(staging, { recursive: true, force: true });
   await fs.mkdir(staging, { recursive: true });
   const archive = path.join(downloads, viewer.file);
-  await downloadPinned([`${base}v${version}/`], viewer, archive, (received) => report(Math.min(99, Math.floor((received / viewer.size) * 100))));
+  await downloadPinned([`${base}v${version}/`], viewer, archive, (received) => report(ofBytes(received, viewer.size)));
+  report({ unpacking: true });
   await extractZip(archive, staging);
   // Linux's archive keeps no modes.
   await fs.chmod(path.join(staging, ...viewer.program.split('/')), 0o755);
@@ -68,7 +70,6 @@ export const installTracy = async (
   await fs.rm(folder, { recursive: true, force: true });
   await fs.rename(staging, folder);
   await fs.rm(downloads, { recursive: true, force: true });
-  report(100);
   return path.join(folder, ...viewer.program.split('/'));
 };
 

@@ -476,6 +476,21 @@ interface GlistProjectLocation {
 // Where updating Glist Studio stands. "unavailable": this copy cannot update
 // itself, being built from source or the browser version. "available": a newer
 // version this copy cannot install in place, so only its page can help.
+// How far something being downloaded has come (download-progress.ts).
+interface GlistDownload {
+  // What it is: 'update', 'debugger', 'profiler', 'emscripten', 'agent', or 'git:' and a plugin's or the engine's name.
+  id: string;
+  // Of 1, once known.
+  part?: number;
+  // In bytes.
+  received?: number;
+  total?: number;
+  // The file or package it is at, when there are several.
+  name?: string;
+  // Downloaded, and being unpacked.
+  unpacking?: boolean;
+}
+
 interface GlistUpdateState {
   state: 'unavailable' | 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'available' | 'failed';
   // The running version, and the new one.
@@ -1223,9 +1238,8 @@ interface Window {
     onAppError(callback: (error: GlistAppError) => void): () => void;
     onDebugMessage(callback: (message: unknown) => void): () => void;
     onDebugStatus(callback: (status: GlistClangdStatus) => void): () => void;
-    onDebuggerInstall(callback: (text: string) => void): () => void;
-    // How much of Tracy's viewer is downloaded, in percent.
-    onProfilerInstall(callback: (percent: number) => void): () => void;
+    // How far each download has come: a plugin, the debugger, an update of the studio...
+    onDownload(callback: (download: GlistDownload) => void): () => void;
     onTerminalData(callback: (event: { session: GlistTerminalSession; data: string }) => void): () => void;
     onTerminalExit(callback: (event: { session: GlistTerminalSession; exitCode: number }) => void): () => void;
     onAgentInstall(callback: (text: string) => void): () => void;

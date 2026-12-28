@@ -14,7 +14,7 @@ import { defaultProjectsDirectory, studioHome } from './studio-places';
 import { grantMedia, registerMediaScheme, releaseMedia, serveMedia } from './media-protocol';
 import type { MediaSource } from './media';
 import {
-  checkForUpdates, installOnQuit, installUpdate, openUpdatePage, releaseHold, restartingToUpdate, rollBack, rollbackChoices, setUpdateListener,
+  checkForUpdates, installOnQuit, installUpdate, openUpdatePage, releaseHold, restartingToUpdate, rollBack, rollbackChoices, setUpdateListener, setUpdateProgress,
   source, tidyAppImageCopies, tidySquirrelFolders, updateState,
 } from './updater';
 import { githubCommitPage } from './repository-head';
@@ -821,6 +821,9 @@ const createWindow = (first?: FirstProject, saved?: SavedWindow): BrowserWindow 
 setUpdateListener((update) => {
   logUpdate(update);
   BrowserWindow.getAllWindows().forEach((window) => window.webContents.send(eventChannels.onUpdateState, update));
+});
+setUpdateProgress((progress) => {
+  BrowserWindow.getAllWindows().forEach((window) => window.webContents.send(eventChannels.onDownload, { id: 'update', ...progress }));
 });
 
 // The saved windows, or one empty window when there are none.

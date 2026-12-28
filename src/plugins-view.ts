@@ -1,4 +1,5 @@
 import { updateCheckout, type CheckoutTarget, type CheckoutUpdateHooks } from './checkout-updates';
+import { withDownload } from './download-notice';
 import { icon, type IconName } from './icons';
 import { t } from './localization';
 import { notify } from './notifications';
@@ -20,6 +21,16 @@ export interface PluginsHooks {
   showSources(): void;
   updates: CheckoutUpdateHooks;
 }
+
+// Installs one into glistplugins, and says how it went; true when it is there.
+export const installPlugin = async (name: string): Promise<boolean> => {
+  const result = await withDownload(`git:${name}`, t('progressInstalling').replace('{name}', name), () => window.glistAPI.installPlugin(name))
+    .catch((error: Error): GlistPluginResult => ({ success: false, message: error.message }));
+  notify(result.success
+    ? { text: t('pluginInstalled').replace('{name}', name), kind: 'success' }
+    : { text: t('pluginInstallFailed').replace('{name}', name), detail: result.message, kind: 'error' });
+  return result.success;
+};
 
 // Where a copy of a plugin or the engine stands, in colors apart from its
 // description: new commits to bring in, and a copy that is not as published,
@@ -111,12 +122,7 @@ export class PluginsView {
   }
 
   private async install(plugin: GlistPlugin): Promise<void> {
-    await this.run(plugin.name, async () => {
-      const result = await window.glistAPI.installPlugin(plugin.name).catch((error: Error): GlistPluginResult => ({ success: false, message: error.message }));
-      notify(result.success
-        ? { text: t('pluginInstalled').replace('{name}', plugin.name), kind: 'success' }
-        : { text: t('pluginInstallFailed').replace('{name}', plugin.name), detail: result.message, kind: 'error' });
-    });
+    await this.run(plugin.name, () => installPlugin(plugin.name));
   }
 
   // Adding or removing one changes CMakeLists.txt, which may be open: open

@@ -53,19 +53,19 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const sources = [`${base}/first/`, `${base}/second/`];
 const release = (version, packages) => ({ name: 'GDB', version, program: 'clang64/bin/gdb.exe', packages });
 const home = path.join(root, 'GlistStudio');
-const lines = [];
+const told = [];
 
 try {
   // A package that differs from its pin is refused, and nothing is installed.
   const tampered = release('1.0-1', [gdb.entry, { ...python.entry, sha256: '0'.repeat(64) }]);
-  await assert.rejects(installDebugger(home, (text) => lines.push(text), sources, tampered), /does not match its pinned SHA-256/);
+  await assert.rejects(installDebugger(home, () => undefined, sources, tampered), /does not match its pinned SHA-256/);
   assert.equal(installedDebugger(home, tampered), null);
   assert.equal(existsSync(path.join(home, 'debugger', 'gdb-1.0-1')), false);
 
   // An older install is replaced; pacman's own files stay out; the downloads go.
   mkdirSync(path.join(home, 'debugger', 'gdb-0.9-1'), { recursive: true });
   const good = release('1.0-1', [gdb.entry, python.entry]);
-  const program = await installDebugger(home, (text) => lines.push(text), sources, good);
+  const program = await installDebugger(home, (progress) => told.push(progress), sources, good);
   assert.equal(program, path.join(home, 'debugger', 'gdb-1.0-1', 'clang64', 'bin', 'gdb.exe'));
   assert.equal(installedDebugger(home, good), program);
   assert.equal(readFileSync(program, 'utf8'), 'gdb\n');
@@ -73,7 +73,8 @@ try {
   assert.equal(existsSync(path.join(home, 'debugger', 'gdb-1.0-1', '.PKGINFO')), false);
   assert.deepEqual(readdirSync(path.join(home, 'debugger')), ['gdb-1.0-1']);
   assert.ok(requests.includes(`/second/${python.file}`), 'the second mirror had what the first lacked');
-  assert.ok(lines.some((line) => line.includes('100%')));
+  assert.deepEqual([told.at(-1).part, told.at(-1).name], [1, python.file]);
+  assert.ok(told.every(({ part }, index) => index === 0 || part >= told[index - 1].part), 'one bar for all the packages');
 
   // Installed already: nothing is downloaded again.
   const asked = requests.length;
